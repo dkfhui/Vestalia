@@ -76,6 +76,12 @@ class FireboardClient(
     suspend fun temperatures(deviceUuid: String): List<Temperature> =
         send("v1/devices/${deviceUuid.encodeURLPathPart()}/temps.json")
 
+    /** Every session on the account, in no particular order. */
+    suspend fun sessions(): List<CookSession> = send("v1/sessions.json")
+
+    /** All temperatures recorded in a session, one series per channel. */
+    suspend fun chart(sessionId: Long): List<ChartSeries> = send("v1/sessions/$sessionId/chart.json")
+
     /**
      * Polls [temperatures] while collected, waiting [interval] after each response.
      * Failures are emitted and polling carries on, except [FireboardException.Unauthorized],

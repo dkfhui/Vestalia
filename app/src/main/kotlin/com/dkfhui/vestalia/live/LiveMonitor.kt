@@ -17,6 +17,8 @@ sealed interface LiveState {
         val fetchedAtMillis: Long,
         /** Set when the latest refresh failed and [probes] are from an earlier one. */
         val refreshError: String? = null,
+        val history: List<ProbeHistory> = emptyList(),
+        val historyStatus: HistoryStatus = HistoryStatus.LOADING,
     ) : LiveState {
         /** True when the numbers on screen may no longer be what the probes read. */
         fun isStale(nowMillis: Long): Boolean {
@@ -27,10 +29,19 @@ sealed interface LiveState {
     }
 }
 
+/** Whether the temperatures from before the app was opened are in the history. */
+enum class HistoryStatus { LOADING, LOADED, FAILED }
+
 const val STALE_AFTER_MILLIS = 90_000L
 
 /** Fireboard allows 17 calls per 5 minutes; one every 30 seconds leaves room for retries. */
 const val REFRESH_INTERVAL_MILLIS = 30_000L
+
+/**
+ * Loading the history costs two calls. Together with the refreshes that is 12 calls per
+ * 5 minutes, or 14 with signing in and listing devices.
+ */
+const val HISTORY_INTERVAL_MILLIS = 5 * 60_000L
 
 class LiveMonitor(
     private val source: TemperatureSource,
@@ -41,6 +52,11 @@ class LiveMonitor(
 
     private var lastAttemptMillis: Long? = null
 
+    private var history = emptyList<ProbeHistory>()
+    private var historyStatus = HistoryStatus.LOADING
+    private var lastSuccessMillis: Long? = null
+    private var lastHistoryAttemptMillis: Long? = null
+
     /**
      * Refreshes until cancelled, or throws [FireboardException.Unauthorized] when the
      * token is no longer accepted. Restarting it (say, after the app returns to the
@@ -50,6 +66,7 @@ class LiveMonitor(
         while (true) {
             lastAttemptMillis?.let { delay(it + REFRESH_INTERVAL_MILLIS - now()) }
             refresh()
+            loadHistoryIfNeeded()
         }
     }
 
@@ -57,7 +74,15 @@ class LiveMonitor(
         val previousAttempt = lastAttemptMillis
         lastAttemptMillis = now()
         mutableState.value = try {
-            LiveState.Content(source.latestReadings(), now())
+            val probes = source.latestReadings()
+            val fetchedAt = now()
+            // Readings were missed, say while the app was in the background.
+            if (lastSuccessMillis?.let { fetchedAt - it > STALE_AFTER_MILLIS } == true) {
+                historyStatus = HistoryStatus.LOADING
+            }
+            lastSuccessMillis = fetchedAt
+            history = history.plusReadings(probes, fetchedAt)
+            LiveState.Content(probes, fetchedAt, history = history, historyStatus = historyStatus)
         } catch (e: CancellationException) {
             // With nothing on screen yet (say, the phone was rotated), try again right away.
             if (mutableState.value == LiveState.Loading) lastAttemptMillis = previousAttempt
@@ -71,5 +96,26 @@ class LiveMonitor(
                 else -> LiveState.Error(message)
             }
         }
+    }
+
+    /** Fetches the latest cook when it isn't loaded or has a hole in it. */
+    private suspend fun loadHistoryIfNeeded() {
+        val content = mutableState.value as? LiveState.Content ?: return
+        if (historyStatus == HistoryStatus.LOADED || content.refreshError != null) return
+        val previousAttempt = lastHistoryAttemptMillis
+        if (previousAttempt != null && now() - previousAttempt < HISTORY_INTERVAL_MILLIS) return
+        lastHistoryAttemptMillis = now()
+        historyStatus = try {
+            history = history.mergedInto(source.history())
+            HistoryStatus.LOADED
+        } catch (e: CancellationException) {
+            lastHistoryAttemptMillis = previousAttempt
+            throw e
+        } catch (e: FireboardException.Unauthorized) {
+            throw e
+        } catch (_: Exception) {
+            HistoryStatus.FAILED
+        }
+        mutableState.value = content.copy(history = history, historyStatus = historyStatus)
     }
 }

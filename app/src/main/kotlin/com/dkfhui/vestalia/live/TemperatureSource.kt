@@ -17,4 +17,7 @@ enum class TemperatureUnit(val symbol: String) { FAHRENHEIT("°F"), CELSIUS("°C
 fun interface TemperatureSource {
     /** Returns the latest reading for each probe, or throws if they can't be fetched. */
     suspend fun latestReadings(): List<ProbeReading>
+
+    /** Returns what each probe has read during the latest cook, or throws if it can't be fetched. */
+    suspend fun history(): List<ProbeHistory> = emptyList()
 }

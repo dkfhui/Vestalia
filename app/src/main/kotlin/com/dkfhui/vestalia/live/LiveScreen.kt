@@ -117,6 +117,7 @@ private fun Readings(state: LiveState.Content, nowMillis: Long) {
                 }
             }
         }
+        item { HistoryChart(state.history, state.historyStatus) }
         if (state.probes.isEmpty()) {
             item { Text(stringResource(R.string.live_no_probes)) }
         }
@@ -136,7 +137,14 @@ private fun ProbeCard(probe: ProbeReading, stale: Boolean) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(probe.label, style = MaterialTheme.typography.titleLarge)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    // The color of this probe's line in the graph.
+                    ColorDot(channelColor(probe.channel))
+                    Text(probe.label, style = MaterialTheme.typography.titleLarge)
+                }
                 Text(
                     stringResource(R.string.live_channel, probe.channel),
                     style = MaterialTheme.typography.bodySmall,

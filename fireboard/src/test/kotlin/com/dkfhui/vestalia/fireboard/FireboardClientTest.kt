@@ -92,6 +92,29 @@ class FireboardClientTest {
     }
 
     @Test
+    fun `reads sessions and their charts`() = runTest {
+        val client = client {
+            if (it.url.encodedPath.endsWith("sessions.json")) {
+                respond("""[{"id": 7, "title": "Brisket", "start_time": "2026-01-01T12:00:00Z", "end_time": null,
+                    "device_ids": ["device-1"], "owner": {"id": 1}}, {"id": 8, "devices": [{"uuid": "device-2"}]}, {"id": 9}]""")
+            } else {
+                respond("""[{"device": "device-1", "label": "Pit", "degreetype": 2, "channel_id": 1,
+                    "x": [1767268800, 1767268860], "y": [225.5, null]}]""")
+            }
+        }
+
+        val sessions = client.sessions()
+        val series = client.chart(7).single()
+
+        assertEquals("https://fireboard.io/api/v1/sessions/7/chart.json", requests.last().url.toString())
+        assertEquals(listOf(true, false, true), sessions.map { it.mayInclude("device-1") })
+        assertEquals(1, series.channel)
+        assertEquals(TemperatureUnit.FAHRENHEIT, series.unit)
+        assertEquals(listOf(1767268800.0, 1767268860.0), series.times)
+        assertEquals(listOf(225.5, null), series.values)
+    }
+
+    @Test
     fun `sends nothing without a token`() = runTest {
         val client = client(token = null) { respond("[]") }
 
