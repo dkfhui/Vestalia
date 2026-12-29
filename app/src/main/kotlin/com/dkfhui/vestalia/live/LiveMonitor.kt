@@ -1,5 +1,6 @@
 package com.dkfhui.vestalia.live
 
+import com.dkfhui.vestalia.fireboard.FireboardException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,7 +42,8 @@ class LiveMonitor(
     private var lastAttemptMillis: Long? = null
 
     /**
-     * Refreshes until cancelled. Restarting it (say, after the app returns to the
+     * Refreshes until cancelled, or throws [FireboardException.Unauthorized] when the
+     * token is no longer accepted. Restarting it (say, after the app returns to the
      * foreground) waits out the rest of the interval, so it can't exceed the call limit.
      */
     suspend fun run() {
@@ -59,6 +61,8 @@ class LiveMonitor(
         } catch (e: CancellationException) {
             // With nothing on screen yet (say, the phone was rotated), try again right away.
             if (mutableState.value == LiveState.Loading) lastAttemptMillis = previousAttempt
+            throw e
+        } catch (e: FireboardException.Unauthorized) {
             throw e
         } catch (e: Exception) {
             val message = e.message ?: "Couldn't reach the Fireboard."

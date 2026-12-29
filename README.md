@@ -2,7 +2,9 @@
 
 Vestalia is a personal project to build an Android app that monitors a [FireBoard](https://www.fireboard.com/) thermometer by calling its public API directly, with no server in between.
 
-The app is in `app/`. It currently shows a placeholder screen.
+The app is in `app/`. You sign in with your fireboard.io account, and it shows the live temperatures of the first FireBoard on that account.
+
+The password is sent only to FireBoard and is never saved. The token that FireBoard returns is saved on the phone, encrypted with a key from the Android Keystore.
 
 ## Building
 

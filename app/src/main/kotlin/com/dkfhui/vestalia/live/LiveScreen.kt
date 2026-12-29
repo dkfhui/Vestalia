@@ -17,6 +17,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -34,7 +35,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
-fun LiveScreen(state: LiveState, isSampleData: Boolean) {
+fun LiveScreen(state: LiveState, onSignOut: () -> Unit) {
     // Ticks so that the age of the readings stays current between fetches.
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -42,22 +43,23 @@ fun LiveScreen(state: LiveState, isSampleData: Boolean) {
             delay(1_000)
         }
     }
-    LiveScreen(state, isSampleData, now)
+    LiveScreen(state, onSignOut, now)
 }
 
 @Composable
-fun LiveScreen(state: LiveState, isSampleData: Boolean, nowMillis: Long) {
+fun LiveScreen(state: LiveState, onSignOut: () -> Unit, nowMillis: Long) {
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.safeDrawingPadding()) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Text(stringResource(R.string.live_title), style = MaterialTheme.typography.headlineMedium)
-                if (isSampleData) {
-                    Text(
-                        stringResource(R.string.live_sample_data),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+            Row(
+                modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.live_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onSignOut) { Text(stringResource(R.string.live_sign_out)) }
             }
             when (state) {
                 LiveState.Loading -> Centered {
@@ -174,7 +176,7 @@ private fun LiveScreenPreview() {
                 listOf(ProbeReading(1, "Pit", 225.0, TemperatureUnit.FAHRENHEIT, 0L)),
                 fetchedAtMillis = 0L,
             ),
-            isSampleData = true,
+            onSignOut = {},
             nowMillis = 5_000L,
         )
     }

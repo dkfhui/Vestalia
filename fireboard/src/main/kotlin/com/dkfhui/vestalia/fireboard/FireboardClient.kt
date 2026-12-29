@@ -38,11 +38,12 @@ sealed interface TemperatureUpdate {
 /**
  * Client for the FireBoard Cloud API, https://docs.fireboard.io/app/api.html
  *
- * @param token a token saved from an earlier [login], so that the app need not log in again.
+ * @property token a token saved from an earlier [login], so that the app need not log in again.
+ *   Set it to null to sign out. Keep it out of logs.
  * @param rateLimiter every request, including [login], waits for it.
  */
 class FireboardClient(
-    @Volatile private var token: String? = null,
+    @Volatile var token: String? = null,
     private val rateLimiter: RateLimiter = RateLimiter(),
     engine: HttpClientEngine = OkHttp.create(),
 ) : Closeable {
