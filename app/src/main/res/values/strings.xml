@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Vestalia</string>
-    <string name="placeholder_message">Fireboard temperatures will appear here.</string>
+    <string name="live_title">Live temperatures</string>
+    <string name="live_sample_data">Sample data, not from your Fireboard</string>
+    <string name="live_loading">Getting temperatures…</string>
+    <string name="live_error_title">Couldn\'t get temperatures</string>
+    <string name="live_retrying">Trying again every 30 seconds.</string>
+    <string name="live_stale">Readings may be out of date</string>
+    <string name="live_no_probes">No probes are reporting.</string>
+    <string name="live_updated">Last reading %1$s ago</string>
+    <string name="live_channel">Channel %1$d</string>
+    <string name="live_no_reading">No reading</string>
 </resources>
