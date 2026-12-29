@@ -22,7 +22,7 @@ android {
         compose = true
     }
 
-    // Android bytecode stays at 17 whichever JDK runs Gradle; only the server needs Java 24.
+    // Android bytecode stays at 17 whichever JDK runs Gradle.
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
