@@ -3,6 +3,10 @@ plugins {
     alias(libs.plugins.kotlin.jvm)
     kotlin("plugin.serialization") version "2.2.0"
 
+    // Used by :app. Declared here so every module shares one Kotlin plugin version.
+    alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.kotlin.android) apply false
+    alias(libs.plugins.kotlin.compose) apply false
 }
 
 group = "com.dkfhui"

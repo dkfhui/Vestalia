@@ -1,5 +1,22 @@
 # Vestalia
 
+Vestalia is becoming an Android app that monitors a Fireboard through its public API. The app is in `app/`.
+The Ktor tutorial server at the root is still here.
+
+## Android app
+
+You need the Android SDK (platform 36), either through Android Studio or with `ANDROID_HOME` set.
+Gradle now needs the SDK for a full `./gradlew build`; to build only the server, use `./gradlew :build`.
+
+| Task                          | Description                                   |
+| ------------------------------|---------------------------------------------- |
+| `./gradlew :app:assembleDebug` | Build `app/build/outputs/apk/debug/app-debug.apk` |
+| `./gradlew :app:installDebug`  | Install it on a connected phone or emulator   |
+
+The app is planned to call Fireboard directly from the phone, with no server in between.
+
+## Ktor server
+
 This project was created using the [Ktor Project Generator](https://start.ktor.io).
 
 Here are some useful links to get you started:
