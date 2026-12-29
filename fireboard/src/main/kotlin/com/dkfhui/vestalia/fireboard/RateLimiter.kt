@@ -9,6 +9,8 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
+private const val FIREBOARD_MAX_REQUESTS = 17
+
 /**
  * Sliding window limit: at most [maxRequests] are let through in any [window].
  *
@@ -43,9 +45,5 @@ class RateLimiter(
     /** Holds all requests for [duration], for when the server says the limit was exceeded. */
     fun blockFor(duration: Duration) {
         blockedUntil = timeSource.markNow() + duration
-    }
-
-    companion object {
-        const val FIREBOARD_MAX_REQUESTS = 17
     }
 }
