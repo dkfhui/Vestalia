@@ -8,7 +8,7 @@ The password is sent only to FireBoard and is never saved. The token that FireBo
 
 ## Building
 
-You need the Android SDK (platform 36), either through Android Studio or with `ANDROID_HOME` set.
+You need the Android SDK (platform 37.2), either through Android Studio or with `ANDROID_HOME` set.
 
 | Task                           | Description                                       |
 |--------------------------------|---------------------------------------------------|

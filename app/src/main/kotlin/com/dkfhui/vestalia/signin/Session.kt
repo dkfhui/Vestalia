@@ -88,7 +88,7 @@ class Session(
     }
 
     /** Refreshes the temperatures while signed in, until cancelled. */
-    suspend fun run() = mutableState.collectLatest { state ->
+    suspend fun run(): Nothing = mutableState.collectLatest { state ->
         if (state is SessionState.SignedIn) {
             try {
                 state.monitor.run()
