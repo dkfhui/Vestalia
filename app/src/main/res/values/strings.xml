@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Vestalia</string>
     <string name="live_title">Live temperatures</string>
-    <string name="live_sample_data">Sample data, not from your Fireboard</string>
+    <string name="live_sign_out">Sign out</string>
     <string name="live_loading">Getting temperatures…</string>
     <string name="live_error_title">Couldn\'t get temperatures</string>
     <string name="live_retrying">Trying again every 30 seconds.</string>
@@ -11,4 +11,17 @@
     <string name="live_updated">Last reading %1$s ago</string>
     <string name="live_channel">Channel %1$d</string>
     <string name="live_no_reading">No reading</string>
+    <string name="sign_in_title">Sign in to Fireboard</string>
+    <string name="sign_in_intro">Use your fireboard.io account. Your password is sent only to Fireboard and isn\'t saved.</string>
+    <string name="sign_in_username">Email or username</string>
+    <string name="sign_in_password">Password</string>
+    <string name="sign_in_show_password">Show</string>
+    <string name="sign_in_hide_password">Hide</string>
+    <string name="sign_in_button">Sign in</string>
+    <string name="sign_in_busy">Signing in…</string>
+    <string name="sign_in_wrong_password">Fireboard didn\'t accept that username and password.</string>
+    <string name="sign_in_signed_out">Fireboard signed you out. Sign in again to see your temperatures.</string>
+    <string name="sign_in_too_many_requests">Fireboard allows only a few requests at a time. Try again in 5 minutes.</string>
+    <string name="sign_in_offline">Couldn\'t reach Fireboard. Check your connection and try again.</string>
+    <string name="sign_in_other">Something went wrong at Fireboard. Try again later.</string>
 </resources>

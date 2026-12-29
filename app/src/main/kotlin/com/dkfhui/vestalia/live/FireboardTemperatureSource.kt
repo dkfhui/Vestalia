@@ -6,10 +6,7 @@ import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
 import com.dkfhui.vestalia.fireboard.TemperatureUnit as FireboardUnit
 
-/**
- * Readings from the account's first Fireboard. Not used by the app yet: it needs a
- * signed-in [client], and there is no sign-in screen.
- */
+/** Readings from the account's first Fireboard. Create a new one for each sign-in. */
 class FireboardTemperatureSource(private val client: FireboardClient) : TemperatureSource {
     // Listed once, so that each refresh costs a single call.
     private var device: Device? = null
