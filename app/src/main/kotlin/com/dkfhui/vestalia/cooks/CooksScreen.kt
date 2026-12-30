@@ -41,7 +41,14 @@ import java.util.Date
 
 /** The list of past cooks, or the graph of one of them. */
 @Composable
-fun CooksScreen(state: CooksState, onBack: () -> Unit, onSelect: (Cook) -> Unit, onRetry: () -> Unit) {
+fun CooksScreen(
+    state: CooksState,
+    onBack: () -> Unit,
+    onSelect: (Cook) -> Unit,
+    onRetry: () -> Unit,
+    onShare: (Cook, List<ProbeHistory>) -> Unit = { _, _ -> },
+    nowMillis: Long = System.currentTimeMillis(),
+) {
     // Kept here, so that coming back from a cook doesn't jump to the top of the list.
     val listPosition = rememberLazyListState()
     Surface(modifier = Modifier.fillMaxSize()) {
@@ -79,7 +86,8 @@ fun CooksScreen(state: CooksState, onBack: () -> Unit, onSelect: (Cook) -> Unit,
 
                 is CooksState.Viewing -> key(state.cook.id) {
                     Loaded(state.history, R.string.cooks_loading_one, R.string.cooks_failed_one, onRetry) {
-                        Graph(state.cook, it)
+                        val finished = isFinished(it, state.isNewest, nowMillis)
+                        Graph(state.cook, it, finished, onShare = { onShare(state.cook, it) })
                     }
                 }
 
@@ -133,7 +141,7 @@ private fun CookCard(cook: Cook, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Graph(cook: Cook, history: List<ProbeHistory>) {
+private fun Graph(cook: Cook, history: List<ProbeHistory>, finished: Boolean, onShare: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -143,6 +151,11 @@ private fun Graph(cook: Cook, history: List<ProbeHistory>) {
             Text(stringResource(R.string.cooks_no_temperatures))
         } else {
             HistoryChart(history, HistoryStatus.LOADED)
+            if (finished) {
+                Button(onClick = onShare) { Text(stringResource(R.string.share_graph)) }
+            } else {
+                Text(stringResource(R.string.share_still_going), style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }

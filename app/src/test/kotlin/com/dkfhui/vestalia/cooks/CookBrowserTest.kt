@@ -54,7 +54,7 @@ class CookBrowserTest {
         repeat(2) {
             browser.select(RIBS)
             runCurrent()
-            assertEquals(CooksState.Viewing(RIBS, Load.Done(emptyList())), browser.state.value)
+            assertEquals(CooksState.Viewing(RIBS, Load.Done(emptyList()), isNewest = false), browser.state.value)
             browser.back()
             runCurrent()
         }
