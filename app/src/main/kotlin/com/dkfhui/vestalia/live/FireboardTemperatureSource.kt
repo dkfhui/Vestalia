@@ -12,8 +12,7 @@ class FireboardTemperatureSource(private val client: FireboardClient) : Temperat
     private var device: Device? = null
 
     override suspend fun latestReadings(): List<ProbeReading> {
-        val device = device ?: client.devices().firstOrNull()?.also { device = it }
-            ?: error("No Fireboard on this account.")
+        val device = device()
         // Fireboard leaves out channels with no reading from the last minute.
         val temperatures = client.temperatures(device.uuid).associateBy { it.channel }
         val channels = device.channels.filter { it.enabled }.map { it.number }
@@ -21,17 +20,51 @@ class FireboardTemperatureSource(private val client: FireboardClient) : Temperat
             val temperature = temperatures[number]
             ProbeReading(
                 channel = number,
-                label = device.channels.find { it.number == number }?.label
-                    ?.takeIf { it.isNotBlank() } ?: "Channel $number",
+                label = device.labelOf(number),
                 temperature = temperature?.value,
-                unit = when (temperature?.unit) {
-                    FireboardUnit.CELSIUS -> TemperatureUnit.CELSIUS
-                    FireboardUnit.FAHRENHEIT -> TemperatureUnit.FAHRENHEIT
-                    null -> null
-                },
+                unit = temperature?.unit.toAppUnit(),
                 readAtMillis = temperature?.created?.let(::parseMillis),
             )
         }
+    }
+
+    /** Costs two calls: the session list, then the latest session's temperatures. */
+    override suspend fun history(): List<ProbeHistory> {
+        val device = device()
+        val session = client.sessions()
+            .filter { it.mayInclude(device.uuid) }
+            .maxByOrNull { it.startTime?.let(::parseMillis) ?: Long.MIN_VALUE }
+            ?: return emptyList()
+        val unmatched = device.channels.map { it.number }.toMutableList()
+        return client.chart(session.id).filter { it.deviceUuid == device.uuid }.map { series ->
+            // Sessions keep the label a channel had at the time, so prefer the channel number.
+            val channel = series.channel?.takeIf { it in unmatched }
+                ?: unmatched.find { device.labelOf(it) == series.label }
+            unmatched.remove(channel)
+            val unit = series.unit.toAppUnit()
+            ProbeHistory(
+                channel = channel,
+                label = channel?.let { device.labelOf(it) } ?: series.label.orEmpty(),
+                unit = unit,
+                points = series.times.zip(series.values)
+                    .mapNotNull { (seconds, value) ->
+                        value?.let { TemperaturePoint((seconds * 1_000).toLong(), unit.toFahrenheit(it)) }
+                    }
+                    .sortedBy { it.atMillis },
+            )
+        }.filter { it.points.isNotEmpty() }
+    }
+
+    private suspend fun device(): Device = device ?: client.devices().firstOrNull()?.also { device = it }
+        ?: error("No Fireboard on this account.")
+
+    private fun Device.labelOf(channel: Int): String =
+        channels.find { it.number == channel }?.label?.takeIf { it.isNotBlank() } ?: "Channel $channel"
+
+    private fun FireboardUnit?.toAppUnit(): TemperatureUnit? = when (this) {
+        FireboardUnit.CELSIUS -> TemperatureUnit.CELSIUS
+        FireboardUnit.FAHRENHEIT -> TemperatureUnit.FAHRENHEIT
+        null -> null
     }
 
     private fun parseMillis(time: String): Long? = try {

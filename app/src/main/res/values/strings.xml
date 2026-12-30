@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Vestalia</string>
-    <string name="live_title">Live temperatures</string>
+    <string name="live_title">Dashboard</string>
     <string name="live_sign_out">Sign out</string>
     <string name="live_loading">Getting temperatures…</string>
     <string name="live_error_title">Couldn\'t get temperatures</string>
@@ -11,6 +11,14 @@
     <string name="live_updated">Last reading %1$s ago</string>
     <string name="live_channel">Channel %1$d</string>
     <string name="live_no_reading">No reading</string>
+    <string name="chart_hour">1 hour</string>
+    <string name="chart_four_hours">4 hours</string>
+    <string name="chart_all">Whole cook</string>
+    <string name="chart_hint">Tap or drag across the graph to see a moment.</string>
+    <string name="chart_loading">Getting earlier temperatures…</string>
+    <string name="chart_failed">Couldn\'t get earlier temperatures. Trying again in about 5 minutes.</string>
+    <string name="chart_empty">The graph starts when a probe reports.</string>
+    <string name="chart_summary">%1$s: from %2$d° to %3$d°, latest %4$d°.</string>
     <string name="sign_in_title">Sign in to Fireboard</string>
     <string name="sign_in_intro">Use your fireboard.io account. Your password is sent only to Fireboard and isn\'t saved.</string>
     <string name="sign_in_username">Email or username</string>

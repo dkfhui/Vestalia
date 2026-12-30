@@ -36,4 +36,41 @@ class FireboardTemperatureSourceTest {
         )
         assertEquals(1, paths.count { it.endsWith("devices.json") })
     }
+
+    @Test
+    fun readsTheLatestSessionOfThisFireboard() = runBlocking {
+        val engine = MockEngine { request ->
+            val path = request.url.encodedPath
+            respond(
+                when {
+                    path.endsWith("devices.json") ->
+                        """[{"uuid":"abc","channels":[{"channel":1,"channel_label":"Pit"},
+                           {"channel":2,"channel_label":"Brisket"}]}]"""
+                    path.endsWith("sessions.json") ->
+                        """[{"id":1,"start_time":"2026-12-28T10:00:00Z","device_ids":["abc"]},
+                           {"id":2,"start_time":"2026-12-29T10:00:00Z","end_time":null,"device_ids":["abc"]},
+                           {"id":3,"start_time":"2026-12-29T12:00:00Z","device_ids":["other"]}]"""
+                    path.endsWith("sessions/2/chart.json") ->
+                        """[{"device":"abc","label":"Brisket","degreetype":1,"x":[100,160,220],"y":[50,null,60.5]},
+                           {"device":"abc","label":"Old name","degreetype":2,"channel_id":"1","x":[100],"y":[225]},
+                           {"device":"abc","label":"Unplugged","degreetype":null,"x":[],"y":[]},
+                           {"device":"other","label":"Pit","degreetype":2,"x":[100],"y":[300]}]"""
+                    else -> error(path)
+                },
+            )
+        }
+
+        val history = FireboardTemperatureSource(FireboardClient(token = "test", engine = engine)).history()
+
+        assertEquals(
+            listOf(
+                ProbeHistory(
+                    2, "Brisket", TemperatureUnit.CELSIUS,
+                    listOf(TemperaturePoint(100_000L, 122.0), TemperaturePoint(220_000L, 140.9)),
+                ),
+                ProbeHistory(1, "Pit", TemperatureUnit.FAHRENHEIT, listOf(TemperaturePoint(100_000L, 225.0))),
+            ),
+            history,
+        )
+    }
 }

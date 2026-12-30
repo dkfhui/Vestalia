@@ -1,6 +1,8 @@
 package com.dkfhui.vestalia.live
 
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -14,6 +16,25 @@ import java.io.IOException
 class LiveMonitorTest {
     private var clock = 1_000_000L
     private val reading = ProbeReading(1, "Pit", 225.0, TemperatureUnit.FAHRENHEIT, 1_000_000L)
+    private val liveHistory = history(1_000_000L to 225.0)
+
+    private fun history(vararg points: Pair<Long, Double>) = listOf(
+        ProbeHistory(1, "Pit", TemperatureUnit.FAHRENHEIT, points.map { TemperaturePoint(it.first, it.second) }),
+    )
+
+    private class FakeSource(var reading: ProbeReading, var history: () -> List<ProbeHistory>) : TemperatureSource {
+        var historyCalls = 0
+        override suspend fun latestReadings() = listOf(reading)
+        override suspend fun history() = history.invoke().also { historyCalls++ }
+    }
+
+    /** Lets the monitor do one refresh, then stops it. */
+    private suspend fun refreshOnce(monitor: LiveMonitor): LiveState.Content = coroutineScope {
+        val job = launch { monitor.run() }
+        delay(100)
+        job.cancelAndJoin()
+        monitor.state.value as LiveState.Content
+    }
 
     /** Runs the monitor just long enough for its first fetch. */
     private fun firstResult(monitor: LiveMonitor): LiveState = runBlocking {
@@ -26,7 +47,7 @@ class LiveMonitorTest {
     @Test
     fun showsReadingsAfterAFetch() {
         val state = firstResult(LiveMonitor({ listOf(reading) }) { clock })
-        assertEquals(LiveState.Content(listOf(reading), clock), state)
+        assertEquals(LiveState.Content(listOf(reading), clock, history = liveHistory, historyStatus = HistoryStatus.LOADED), state)
     }
 
     @Test
@@ -84,6 +105,53 @@ class LiveMonitorTest {
         val job = launch { monitor.run() }
         kotlinx.coroutines.delay(100)
         job.cancelAndJoin()
-        assertEquals(LiveState.Content(listOf(reading), clock), firstResult(monitor))
+        assertEquals(LiveState.Content(listOf(reading), clock, history = liveHistory, historyStatus = HistoryStatus.LOADED), firstResult(monitor))
+    }
+
+    @Test
+    fun addsRefreshesToTheRecordedCookWithoutLoadingItAgain() = runBlocking {
+        val source = FakeSource(reading) { history(900_000L to 200.0) }
+        val monitor = LiveMonitor(source) { clock }
+        refreshOnce(monitor)
+
+        clock += REFRESH_INTERVAL_MILLIS
+        source.reading = reading.copy(temperature = 226.0, readAtMillis = clock)
+        val state = refreshOnce(monitor)
+
+        assertEquals(HistoryStatus.LOADED, state.historyStatus)
+        assertEquals(history(900_000L to 200.0, 1_000_000L to 225.0, clock to 226.0), state.history)
+        assertEquals(1, source.historyCalls)
+    }
+
+    @Test
+    fun fillsTheHoleAfterTimeInTheBackground() = runBlocking {
+        val source = FakeSource(reading) { emptyList() }
+        val monitor = LiveMonitor(source) { clock }
+        refreshOnce(monitor)
+
+        val missed = clock + 5 * 60_000L
+        clock += 10 * 60_000L
+        source.reading = reading.copy(readAtMillis = clock)
+        source.history = { history(1_000_000L to 225.0, missed to 230.0) }
+        val state = refreshOnce(monitor)
+
+        assertEquals(history(1_000_000L to 225.0, missed to 230.0, clock to 225.0), state.history)
+    }
+
+    @Test
+    fun waitsFiveMinutesAfterTheHistoryFails() = runBlocking {
+        var calls = 0
+        val source = FakeSource(reading) { calls++; throw IOException("offline") }
+        val monitor = LiveMonitor(source) { clock }
+        assertEquals(HistoryStatus.FAILED, refreshOnce(monitor).historyStatus)
+
+        clock += HISTORY_INTERVAL_MILLIS - 1
+        refreshOnce(monitor)
+        assertEquals(1, calls)
+
+        clock += REFRESH_INTERVAL_MILLIS
+        source.history = { calls++; emptyList() }
+        assertEquals(HistoryStatus.LOADED, refreshOnce(monitor).historyStatus)
+        assertEquals(2, calls)
     }
 }
