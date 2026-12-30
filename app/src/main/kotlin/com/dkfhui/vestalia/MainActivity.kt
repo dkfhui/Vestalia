@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
                 checkNotifications()
             }
             val alerts by app.alerts.state.collectAsState()
+            val lockScreen by app.lockScreen.on.collectAsState()
             val sessionState by viewModel.session.state.collectAsState()
             VestaliaTheme {
                 when (val session = sessionState) {
@@ -93,6 +94,13 @@ class MainActivity : ComponentActivity() {
                                     },
                                     notificationsBlocked = notificationsBlocked,
                                     onOpenNotificationSettings = ::openNotificationSettings,
+                                    lockScreen = lockScreen,
+                                    onLockScreen = { on ->
+                                        app.lockScreen.set(on)
+                                        if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                    },
                                 ),
                             )
                         } else {
@@ -109,12 +117,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        // The application fetches while the screen is visible, or while alerts are waiting.
+        // The application fetches while the screen is visible, or while the alert service runs.
         // Android only lets the alert service start while the app is visible.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(app.alerts.state, viewModel.session.state) { alerts, session ->
-                    alerts.waiting().isNotEmpty() && session is SessionState.SignedIn
+                combine(app.alerts.state, app.lockScreen.on, viewModel.session.state) { alerts, lockScreen, session ->
+                    (lockScreen || alerts.waiting().isNotEmpty()) && session is SessionState.SignedIn
                 }.distinctUntilChanged().collect { if (it) AlertService.start(this@MainActivity) }
             }
         }

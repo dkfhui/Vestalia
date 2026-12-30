@@ -62,9 +62,11 @@
     <string name="alerts_channel_watching">Watching for alerts</string>
     <string name="alerts_channel_reached">Temperature reached</string>
     <string name="alerts_channel_problem">Alert problems</string>
-    <string name="alerts_watching">Watching for temperature alerts</string>
+    <string name="alerts_watching">Watching your cook</string>
     <string name="alerts_line">%1$s: %2$s</string>
-    <string name="alerts_stop">Stop alerts</string>
+    <string name="alerts_line_target">%1$s: %2$s (alert: %3$s)</string>
+    <string name="alerts_no_reading">no reading</string>
+    <string name="alerts_stop">Stop</string>
     <string name="alerts_reached">%1$s reached %2$s</string>
     <string name="alerts_reads_now">Now reading %1$s</string>
     <string name="alerts_problem">Alerts aren\'t working</string>
@@ -84,6 +86,7 @@
     <string name="alerts_above">%1$s rose above %2$s</string>
     <string name="estimate_minutes">About %1$d min to go</string>
     <string name="estimate_hours">About %1$d h %2$d min to go</string>
+    <string name="live_lock_screen">Keep temperatures on the lock screen</string>
     <string name="share_graph">Share graph</string>
     <string name="share_still_going">This cook is still going. You can share it after 30 minutes without readings.</string>
     <string name="share_failed">Couldn\'t make the graph file.</string>
