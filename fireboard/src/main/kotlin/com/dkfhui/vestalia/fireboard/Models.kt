@@ -16,7 +16,16 @@ data class Device(
     @JsonNames("UUID") val uuid: String,
     val title: String = "",
     val channels: List<Channel> = emptyList(),
-)
+    // Neither of these is in the API docs, but the device list has them in practice.
+    @SerialName("last_battery_reading") private val lastBatteryReading: Double? = null,
+    @SerialName("device_log") private val deviceLog: DeviceLog? = null,
+) {
+    /** How full the battery is, from 0 to 1, or null if FireBoard doesn't say. */
+    val battery: Double? get() = (deviceLog?.batteryFraction ?: lastBatteryReading)?.takeIf { it in 0.0..1.05 }
+}
+
+@Serializable
+data class DeviceLog(@SerialName("vBattPer") val batteryFraction: Double? = null)
 
 /** A probe channel on a device. */
 @Serializable

@@ -87,6 +87,9 @@
     <string name="estimate_minutes">About %1$d min to go</string>
     <string name="estimate_hours">About %1$d h %2$d min to go</string>
     <string name="live_lock_screen">Keep temperatures on the lock screen</string>
+    <string name="live_battery">Fireboard battery %1$d%%</string>
+    <string name="battery_low_title">Fireboard battery is low</string>
+    <string name="battery_low">Fireboard battery is at %1$d%%. Plug it in.</string>
     <string name="share_graph">Share graph</string>
     <string name="share_still_going">This cook is still going. You can share it after 30 minutes without readings.</string>
     <string name="share_failed">Couldn\'t make the graph file.</string>

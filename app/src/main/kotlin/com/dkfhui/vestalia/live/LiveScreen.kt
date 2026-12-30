@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.dkfhui.vestalia.R
 import com.dkfhui.vestalia.VestaliaTheme
 import com.dkfhui.vestalia.alerts.ProbeAlert
+import com.dkfhui.vestalia.alerts.isBatteryLow
 import com.dkfhui.vestalia.alerts.isRising
 import com.dkfhui.vestalia.alerts.waiting
 import kotlinx.coroutines.delay
@@ -168,6 +169,9 @@ private fun Readings(state: LiveState.Content, nowMillis: Long, controls: AlertC
                 }
             }
         }
+        if (isBatteryLow(state.battery)) {
+            item { LowBattery(state.battery!!) }
+        }
         if (controls.notificationsBlocked && (controls.lockScreen || controls.alerts.waiting().isNotEmpty())) {
             item { NotificationsBlocked(controls.onOpenNotificationSettings) }
         }
@@ -191,8 +195,10 @@ private fun Readings(state: LiveState.Content, nowMillis: Long, controls: AlertC
         }
         item {
             val newest = state.probes.mapNotNull { it.readAtMillis }.maxOrNull() ?: state.fetchedAtMillis
+            val updated = stringResource(R.string.live_updated, age(nowMillis - newest))
+            val battery = state.battery?.let { stringResource(R.string.live_battery, (it * 100).roundToInt()) }
             Text(
-                stringResource(R.string.live_updated, age(nowMillis - newest)),
+                listOfNotNull(updated, battery).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -449,6 +455,21 @@ private fun timeLeft(millis: Long): String {
     if (minutes < 60) return stringResource(R.string.estimate_minutes, minutes)
     val rounded = (minutes + 2) / 5 * 5
     return stringResource(R.string.estimate_hours, rounded / 60, rounded % 60)
+}
+
+@Composable
+private fun LowBattery(battery: Double) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            stringResource(R.string.battery_low, (battery * 100).roundToInt()),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(16.dp),
+        )
+    }
 }
 
 @Composable
