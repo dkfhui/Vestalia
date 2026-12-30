@@ -80,6 +80,13 @@ class MainActivity : ComponentActivity() {
                                             askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
                                         }
                                     },
+                                    onSetRange = { channel, low, high, byMargin, unit, current ->
+                                        AlertNotifications(this).cancelReached(channel)
+                                        app.alerts.setRange(channel, low, high, byMargin, unit, current)
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                    },
                                     onRemove = { channel ->
                                         AlertNotifications(this).cancelReached(channel)
                                         app.alerts.remove(channel)
