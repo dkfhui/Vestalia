@@ -58,7 +58,7 @@ class AlertNotifications(private val context: Context) {
         manager.createNotificationChannels(listOf(watching, reached, problem))
     }
 
-    /** [lines] has one entry for each alert that is waiting. */
+    /** [lines] has one entry for each probe to show. */
     fun watching(lines: List<String>): Notification {
         val stop = PendingIntent.getService(
             context,
@@ -68,6 +68,7 @@ class AlertNotifications(private val context: Context) {
         )
         return builder(WATCHING_CHANNEL)
             .setContentTitle(context.getString(R.string.alerts_watching))
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentText(lines.joinToString(" · "))
             .setStyle(Notification.BigTextStyle().bigText(lines.joinToString("\n")))
             .setOngoing(true)
