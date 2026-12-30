@@ -62,12 +62,15 @@
     <string name="alerts_channel_watching">Watching for alerts</string>
     <string name="alerts_channel_reached">Temperature reached</string>
     <string name="alerts_channel_problem">Alert problems</string>
-    <string name="alerts_watching">Watching for temperature alerts</string>
+    <string name="alerts_watching">Watching your cook</string>
     <string name="alerts_line">%1$s: %2$s</string>
-    <string name="alerts_stop">Stop alerts</string>
+    <string name="alerts_line_target">%1$s: %2$s (alert: %3$s)</string>
+    <string name="alerts_no_reading">no reading</string>
+    <string name="alerts_stop">Stop</string>
     <string name="alerts_reached">%1$s reached %2$s</string>
     <string name="alerts_reads_now">Now reading %1$s</string>
     <string name="alerts_problem">Alerts aren\'t working</string>
     <string name="alerts_unread">No readings for 5 minutes from %1$s. Check the probe, the Fireboard and your connection.</string>
     <string name="alerts_signed_out">Fireboard signed you out. Open Vestalia and sign in again.</string>
+    <string name="live_lock_screen">Keep temperatures on the lock screen</string>
 </resources>

@@ -19,6 +19,7 @@ import androidx.compose.material3.AlertDialog as MaterialAlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,6 +52,8 @@ class AlertControls(
     val onRemove: (channel: Int) -> Unit = {},
     val notificationsBlocked: Boolean = false,
     val onOpenNotificationSettings: () -> Unit = {},
+    val lockScreen: Boolean = false,
+    val onLockScreen: (Boolean) -> Unit = {},
 )
 
 @Composable
@@ -159,7 +162,7 @@ private fun Readings(state: LiveState.Content, nowMillis: Long, controls: AlertC
                 }
             }
         }
-        if (controls.notificationsBlocked && controls.alerts.waiting().isNotEmpty()) {
+        if (controls.notificationsBlocked && (controls.lockScreen || controls.alerts.waiting().isNotEmpty())) {
             item { NotificationsBlocked(controls.onOpenNotificationSettings) }
         }
         item { HistoryChart(state.history, state.historyStatus) }
@@ -173,6 +176,12 @@ private fun Readings(state: LiveState.Content, nowMillis: Long, controls: AlertC
                 alert = controls.alerts.find { it.channel == probe.channel },
                 onEditAlert = { editing = probe.channel },
             )
+        }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.live_lock_screen), modifier = Modifier.weight(1f).padding(end = 12.dp))
+                Switch(checked = controls.lockScreen, onCheckedChange = controls.onLockScreen)
+            }
         }
         item {
             val newest = state.probes.mapNotNull { it.readAtMillis }.maxOrNull() ?: state.fetchedAtMillis
