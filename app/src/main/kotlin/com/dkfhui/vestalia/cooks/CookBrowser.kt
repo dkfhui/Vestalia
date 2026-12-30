@@ -24,7 +24,18 @@ sealed interface CooksState {
 
     data class Listing(val cooks: Load<List<Cook>>) : CooksState
 
-    data class Viewing(val cook: Cook, val history: Load<List<ProbeHistory>>) : CooksState
+    /** [isNewest] is true for the one cook that may still be going on. */
+    data class Viewing(val cook: Cook, val history: Load<List<ProbeHistory>>, val isNewest: Boolean = true) : CooksState
+}
+
+/** Fireboard ends a cook after this long without temperatures. */
+private const val QUIET_MILLIS = 30 * 60_000L
+
+/** A cook is over once a newer one exists, or its probes have been quiet for long enough. */
+fun isFinished(history: List<ProbeHistory>, isNewest: Boolean, nowMillis: Long): Boolean {
+    if (!isNewest) return true
+    val newest = history.maxOfOrNull { it.points.last().atMillis } ?: return false
+    return nowMillis - newest >= QUIET_MILLIS
 }
 
 /** How long something fetched is shown again without asking Fireboard. */
@@ -54,7 +65,11 @@ class CookBrowser(
 
     fun select(cook: Cook) {
         val kept = keptHistories[cook.id]?.fresh()
-        mutableState.value = CooksState.Viewing(cook, kept?.let { Load.Done(it) } ?: Load.Loading)
+        mutableState.value = CooksState.Viewing(
+            cook,
+            history = kept?.let { Load.Done(it) } ?: Load.Loading,
+            isNewest = keptCooks?.value?.firstOrNull()?.id == cook.id,
+        )
     }
 
     fun back() {

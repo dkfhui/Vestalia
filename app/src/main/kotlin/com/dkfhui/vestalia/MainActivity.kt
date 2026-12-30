@@ -33,6 +33,7 @@ import com.dkfhui.vestalia.alerts.AlertService
 import com.dkfhui.vestalia.alerts.waiting
 import com.dkfhui.vestalia.cooks.CooksScreen
 import com.dkfhui.vestalia.cooks.CooksState
+import com.dkfhui.vestalia.cooks.shareGraph
 import com.dkfhui.vestalia.live.AlertControls
 import com.dkfhui.vestalia.live.LiveScreen
 import com.dkfhui.vestalia.signin.SessionState
@@ -94,6 +95,7 @@ class MainActivity : ComponentActivity() {
                                 onBack = session.cooks::back,
                                 onSelect = session.cooks::select,
                                 onRetry = session.cooks::retry,
+                                onShare = { cook, history -> shareGraph(this, cook, history) },
                             )
                         }
                     }
