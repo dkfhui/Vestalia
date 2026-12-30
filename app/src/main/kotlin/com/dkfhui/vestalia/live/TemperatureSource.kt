@@ -13,6 +13,16 @@ data class ProbeReading(
 
 enum class TemperatureUnit(val symbol: String) { FAHRENHEIT("°F"), CELSIUS("°C") }
 
+/** A cook that FireBoard recorded. */
+data class Cook(
+    val id: Long,
+    /** Empty if the cook has no name. */
+    val title: String,
+    val startMillis: Long?,
+    /** Null if the cook hasn't ended or FireBoard doesn't say when it did. */
+    val endMillis: Long?,
+)
+
 /** Where the live screen gets its readings. The Fireboard client fills this in. */
 fun interface TemperatureSource {
     /** Returns the latest reading for each probe, or throws if they can't be fetched. */
@@ -20,4 +30,10 @@ fun interface TemperatureSource {
 
     /** Returns what each probe has read during the latest cook, or throws if it can't be fetched. */
     suspend fun history(): List<ProbeHistory> = emptyList()
+
+    /** Returns the recorded cooks, newest first, or throws if they can't be fetched. */
+    suspend fun cooks(): List<Cook> = emptyList()
+
+    /** Returns what each probe read during one cook, or throws if it can't be fetched. */
+    suspend fun cookHistory(id: Long): List<ProbeHistory> = emptyList()
 }

@@ -2,6 +2,7 @@ package com.dkfhui.vestalia
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -18,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.dkfhui.vestalia.cooks.CooksScreen
+import com.dkfhui.vestalia.cooks.CooksState
 import com.dkfhui.vestalia.live.LiveScreen
 import com.dkfhui.vestalia.signin.SessionState
 import com.dkfhui.vestalia.signin.SessionViewModel
@@ -37,8 +40,19 @@ class MainActivity : ComponentActivity() {
                     SessionState.Starting -> Surface(Modifier.fillMaxSize()) {}
                     is SessionState.SignedOut -> SignInScreen(session, viewModel::signIn)
                     is SessionState.SignedIn -> {
-                        val liveState by session.monitor.state.collectAsState()
-                        LiveScreen(liveState, onSignOut = viewModel::signOut)
+                        val cooksState by session.cooks.state.collectAsState()
+                        if (cooksState == CooksState.Closed) {
+                            val liveState by session.monitor.state.collectAsState()
+                            LiveScreen(liveState, onSignOut = viewModel::signOut, onPastCooks = session.cooks::open)
+                        } else {
+                            BackHandler(onBack = session.cooks::back)
+                            CooksScreen(
+                                cooksState,
+                                onBack = session.cooks::back,
+                                onSelect = session.cooks::select,
+                                onRetry = session.cooks::retry,
+                            )
+                        }
                     }
                 }
             }

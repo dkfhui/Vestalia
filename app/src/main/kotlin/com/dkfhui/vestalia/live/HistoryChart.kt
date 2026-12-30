@@ -47,6 +47,8 @@ import java.time.ZoneId
 import java.util.Date
 import kotlin.math.roundToInt
 
+private const val DAY_MILLIS = 24 * 60 * 60_000L
+
 // In this order, neighbouring colors stay distinct for people with color blindness.
 private val LIGHT_COLORS = listOf(
     Color(0xFF257DE0), Color(0xFFF47230), Color(0xFF00B894), Color(0xFFF2A600),
@@ -116,9 +118,16 @@ private fun seriesColors(history: List<ProbeHistory>): List<Color> {
 
 @Composable
 private fun Legend(history: List<ProbeHistory>, colors: List<Color>, selectedMillis: Long?) {
-    val timeFormat = DateFormat.getTimeFormat(LocalContext.current)
+    val context = LocalContext.current
+    val timeFormat = DateFormat.getTimeFormat(context)
+    val dateFormat = DateFormat.getMediumDateFormat(context)
+    // In a cook longer than a day, the time alone could be either day.
+    val long = history.timeWindow(ChartRange.ALL)?.let { it.last - it.first > DAY_MILLIS } == true
     Text(
-        selectedMillis?.let { timeFormat.format(Date(it)) } ?: stringResource(R.string.chart_hint),
+        selectedMillis?.let {
+            val time = timeFormat.format(Date(it))
+            if (long) "${dateFormat.format(Date(it))}, $time" else time
+        } ?: stringResource(R.string.chart_hint),
         style = MaterialTheme.typography.bodySmall,
     )
     FlowRow(

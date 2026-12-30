@@ -38,6 +38,31 @@ class FireboardTemperatureSourceTest {
     }
 
     @Test
+    fun listsThisFireboardsCooksNewestFirst() = runBlocking {
+        val engine = MockEngine { request ->
+            respond(
+                if (request.url.encodedPath.endsWith("devices.json")) {
+                    """[{"uuid":"abc"}]"""
+                } else {
+                    """[{"id":1,"title":" Ribs ","start_time":"2026-12-28T10:00:00Z","end_time":"2026-12-28T16:00:00Z"},
+                       {"id":2,"start_time":"2026-12-29T10:00:00Z","end_time":null,"device_ids":["abc"]},
+                       {"id":3,"start_time":"2026-12-29T12:00:00Z","device_ids":["other"]}]"""
+                },
+            )
+        }
+
+        val cooks = FireboardTemperatureSource(FireboardClient(token = "test", engine = engine)).cooks()
+
+        assertEquals(
+            listOf(
+                Cook(2, "", 1_798_538_400_000L, null),
+                Cook(1, "Ribs", 1_798_452_000_000L, 1_798_473_600_000L),
+            ),
+            cooks,
+        )
+    }
+
+    @Test
     fun readsTheLatestSessionOfThisFireboard() = runBlocking {
         val engine = MockEngine { request ->
             val path = request.url.encodedPath
