@@ -12,6 +12,7 @@ import com.dkfhui.vestalia.MainActivity
 import com.dkfhui.vestalia.R
 import com.dkfhui.vestalia.live.ProbeReading
 import com.dkfhui.vestalia.live.fromFahrenheit
+import com.dkfhui.vestalia.live.toFahrenheit
 import kotlin.math.roundToInt
 
 private const val WATCHING_CHANNEL = "watching"
@@ -81,10 +82,24 @@ class AlertNotifications(private val context: Context) {
     /** Rings until the notification is opened or swiped away. */
     fun reached(reached: ReachedAlert) {
         val reading = reached.reading
-        val target = temperature(reached.alert.targetFahrenheit, reading)
+        val range = reached.alert.range
+        val title = if (range == null) {
+            context.getString(
+                R.string.alerts_reached,
+                reading.label,
+                temperature(reached.alert.targetFahrenheit, reading),
+            )
+        } else {
+            val tooLow = reading.temperature?.let { reading.unit.toFahrenheit(it) < range.low } == true
+            context.getString(
+                if (tooLow) R.string.alerts_below else R.string.alerts_above,
+                reading.label,
+                temperature(if (tooLow) range.low else range.high, reading),
+            )
+        }
         val now = reading.temperature?.let { "${it.roundToInt()}${reading.unit?.symbol ?: "°"}" }.orEmpty()
         val notification = builder(REACHED_CHANNEL)
-            .setContentTitle(context.getString(R.string.alerts_reached, reading.label, target))
+            .setContentTitle(title)
             .setContentText(context.getString(R.string.alerts_reads_now, now))
             .setCategory(Notification.CATEGORY_ALARM)
             .setVisibility(Notification.VISIBILITY_PUBLIC)

@@ -2,6 +2,10 @@ package com.dkfhui.vestalia.live
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,6 +54,8 @@ class AlertControls(
     val alerts: List<ProbeAlert> = emptyList(),
     val onSet: (channel: Int, target: Double, unit: TemperatureUnit, current: Double?) -> Unit = { _, _, _, _ -> },
     val onRemove: (channel: Int) -> Unit = {},
+    val onSetRange: (channel: Int, low: Double, high: Double, byMargin: Boolean, unit: TemperatureUnit, current: Double?) -> Unit =
+        { _, _, _, _, _, _ -> },
     val notificationsBlocked: Boolean = false,
     val onOpenNotificationSettings: () -> Unit = {},
     val lockScreen: Boolean = false,
@@ -240,16 +246,26 @@ private fun AlertRow(probe: ProbeReading, alert: ProbeAlert?, onEdit: () -> Unit
         if (alert == null) {
             Spacer(Modifier.weight(1f))
         } else {
-            val target = "${probe.unit.fromFahrenheit(alert.targetFahrenheit).roundToInt()}${probe.unit?.symbol ?: "°"}"
+            fun shown(fahrenheit: Double) =
+                "${probe.unit.fromFahrenheit(fahrenheit).roundToInt()}${probe.unit?.symbol ?: "°"}"
+            val range = alert.range
             Text(
-                stringResource(
-                    when {
-                        alert.reached -> R.string.alert_reached
-                        alert.rising -> R.string.alert_waiting_rising
-                        else -> R.string.alert_waiting_falling
-                    },
-                    target,
-                ),
+                if (range != null) {
+                    stringResource(
+                        if (alert.reached) R.string.alert_range_out else R.string.alert_range,
+                        shown(range.low),
+                        shown(range.high),
+                    )
+                } else {
+                    stringResource(
+                        when {
+                            alert.reached -> R.string.alert_reached
+                            alert.rising -> R.string.alert_waiting_rising
+                            else -> R.string.alert_waiting_falling
+                        },
+                        shown(alert.targetFahrenheit),
+                    )
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (alert.reached) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f),
@@ -261,6 +277,9 @@ private fun AlertRow(probe: ProbeReading, alert: ProbeAlert?, onEdit: () -> Unit
     }
 }
 
+/** The ways of saying what to alert at. */
+private enum class AlertKind { REACHES, LOW_AND_HIGH, TARGET_AND_MARGIN }
+
 @Composable
 private fun AlertDialog(
     probe: ProbeReading,
@@ -269,33 +288,102 @@ private fun AlertDialog(
     controls: AlertControls,
     onDismiss: () -> Unit,
 ) {
-    var text by rememberSaveable {
-        mutableStateOf(alert?.let { unit.fromFahrenheit(it.targetFahrenheit).roundToInt().toString() }.orEmpty())
+    val range = alert?.range
+    fun degrees(fahrenheit: Double) = unit.fromFahrenheit(fahrenheit).roundToInt().toString()
+    var kind by rememberSaveable {
+        mutableStateOf(
+            when {
+                range == null -> AlertKind.REACHES
+                range.byMargin -> AlertKind.TARGET_AND_MARGIN
+                else -> AlertKind.LOW_AND_HIGH
+            },
+        )
     }
-    val target = text.replace(',', '.').toDoubleOrNull()?.takeIf { it in TARGET_RANGE }
+    var target by rememberSaveable {
+        mutableStateOf(alert?.let { degrees(range?.target ?: it.targetFahrenheit) }.orEmpty())
+    }
+    var low by rememberSaveable { mutableStateOf(range?.let { degrees(it.low) }.orEmpty()) }
+    var high by rememberSaveable { mutableStateOf(range?.let { degrees(it.high) }.orEmpty()) }
+    // A margin is a difference, so it converts without the 32 degrees between the scales.
+    var margin by rememberSaveable {
+        mutableStateOf(
+            range?.let { (if (unit == TemperatureUnit.CELSIUS) it.margin * 5 / 9 else it.margin).roundToInt().toString() }
+                .orEmpty(),
+        )
+    }
     val current = probe.temperature?.let { unit.fromFahrenheit(probe.unit.toFahrenheit(it)) }
+    val reaches = temperatureIn(target)
+    // The ends of the range that has been typed, once it makes sense.
+    val ends: Pair<Double, Double>? = when (kind) {
+        AlertKind.REACHES -> null
+        AlertKind.LOW_AND_HIGH -> {
+            val from = temperatureIn(low)
+            val to = temperatureIn(high)
+            if (from != null && to != null && from < to) from to to else null
+        }
+        AlertKind.TARGET_AND_MARGIN -> {
+            val either = temperatureIn(margin)?.takeIf { it > 0 }
+            if (reaches != null && either != null) reaches - either to reaches + either else null
+        }
+    }
     MaterialAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.alert_dialog_title, probe.label)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    label = { Text(stringResource(R.string.alert_dialog_field, unit.symbol)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                )
-                // Says which way the probe has to go, before the alert is saved.
-                if (target != null) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            ) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AlertKind.entries.forEach {
+                        FilterChip(
+                            selected = it == kind,
+                            onClick = { kind = it },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        when (it) {
+                                            AlertKind.REACHES -> R.string.alert_kind_reaches
+                                            AlertKind.LOW_AND_HIGH -> R.string.alert_kind_low_high
+                                            AlertKind.TARGET_AND_MARGIN -> R.string.alert_kind_margin
+                                        },
+                                    ),
+                                )
+                            },
+                        )
+                    }
+                }
+                when (kind) {
+                    AlertKind.REACHES ->
+                        TemperatureField(R.string.alert_dialog_field, unit, target) { target = it }
+                    AlertKind.LOW_AND_HIGH -> {
+                        TemperatureField(R.string.alert_dialog_low, unit, low) { low = it }
+                        TemperatureField(R.string.alert_dialog_high, unit, high) { high = it }
+                    }
+                    AlertKind.TARGET_AND_MARGIN -> {
+                        TemperatureField(R.string.alert_dialog_field, unit, target) { target = it }
+                        TemperatureField(R.string.alert_dialog_margin, unit, margin) { margin = it }
+                    }
+                }
+                // Says what will happen, before the alert is saved.
+                if (kind == AlertKind.REACHES && reaches != null) {
                     Text(
                         stringResource(
-                            if (isRising(current, target)) {
+                            if (isRising(current, reaches)) {
                                 R.string.alert_waiting_rising
                             } else {
                                 R.string.alert_waiting_falling
                             },
-                            "${target.roundToInt()}${unit.symbol}",
+                            "${reaches.roundToInt()}${unit.symbol}",
+                        ),
+                    )
+                }
+                ends?.let { (from, to) ->
+                    Text(
+                        stringResource(
+                            R.string.alert_range_explained,
+                            "${from.roundToInt()}${unit.symbol}",
+                            "${to.roundToInt()}${unit.symbol}",
                         ),
                     )
                 }
@@ -303,9 +391,16 @@ private fun AlertDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = target != null,
+                enabled = if (kind == AlertKind.REACHES) reaches != null else ends != null,
                 onClick = {
-                    target?.let { controls.onSet(probe.channel, it, unit, current) }
+                    if (kind == AlertKind.REACHES) {
+                        reaches?.let { controls.onSet(probe.channel, it, unit, current) }
+                    } else {
+                        ends?.let { (from, to) ->
+                            val byMargin = kind == AlertKind.TARGET_AND_MARGIN
+                            controls.onSetRange(probe.channel, from, to, byMargin, unit, current)
+                        }
+                    }
                     onDismiss()
                 },
             ) { Text(stringResource(R.string.alert_dialog_save)) }
@@ -323,6 +418,19 @@ private fun AlertDialog(
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.alert_dialog_cancel)) }
             }
         },
+    )
+}
+
+private fun temperatureIn(text: String) = text.replace(',', '.').toDoubleOrNull()?.takeIf { it in TARGET_RANGE }
+
+@Composable
+private fun TemperatureField(label: Int, unit: TemperatureUnit, value: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(stringResource(label, unit.symbol)) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        singleLine = true,
     )
 }
 
