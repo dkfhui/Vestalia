@@ -82,6 +82,8 @@
     <string name="alerts_range">%1$s to %2$s</string>
     <string name="alerts_below">%1$s fell below %2$s</string>
     <string name="alerts_above">%1$s rose above %2$s</string>
+    <string name="estimate_minutes">About %1$d min to go</string>
+    <string name="estimate_hours">About %1$d h %2$d min to go</string>
     <string name="live_battery">Fireboard battery %1$d%%</string>
     <string name="battery_low_title">Fireboard battery is low</string>
     <string name="battery_low">Fireboard battery is at %1$d%%. Plug it in.</string>
