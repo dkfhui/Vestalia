@@ -176,12 +176,12 @@ private fun Readings(state: LiveState.Content, nowMillis: Long, controls: AlertC
             item { Text(stringResource(R.string.live_no_probes)) }
         }
         items(state.probes, key = { it.channel }) { probe ->
-            ProbeCard(
-                probe,
-                stale,
-                alert = controls.alerts.find { it.channel == probe.channel },
-                onEditAlert = { editing = probe.channel },
-            )
+            val alert = controls.alerts.find { it.channel == probe.channel }
+            val estimate = alert?.takeUnless { it.reached || stale }?.let {
+                val points = state.history.find { history -> history.channel == probe.channel }?.points.orEmpty()
+                millisToTarget(points, it.targetFahrenheit, it.rising, nowMillis)
+            }
+            ProbeCard(probe, stale, alert, estimate, onEditAlert = { editing = probe.channel })
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -200,7 +200,13 @@ private fun Readings(state: LiveState.Content, nowMillis: Long, controls: AlertC
 }
 
 @Composable
-private fun ProbeCard(probe: ProbeReading, stale: Boolean, alert: ProbeAlert?, onEditAlert: () -> Unit) {
+private fun ProbeCard(
+    probe: ProbeReading,
+    stale: Boolean,
+    alert: ProbeAlert?,
+    millisLeft: Long?,
+    onEditAlert: () -> Unit,
+) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp),
@@ -233,12 +239,12 @@ private fun ProbeCard(probe: ProbeReading, stale: Boolean, alert: ProbeAlert?, o
                 )
             }
         }
-        AlertRow(probe, alert, onEditAlert)
+        AlertRow(probe, alert, millisLeft, onEditAlert)
     }
 }
 
 @Composable
-private fun AlertRow(probe: ProbeReading, alert: ProbeAlert?, onEdit: () -> Unit) {
+private fun AlertRow(probe: ProbeReading, alert: ProbeAlert?, millisLeft: Long?, onEdit: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -249,27 +255,29 @@ private fun AlertRow(probe: ProbeReading, alert: ProbeAlert?, onEdit: () -> Unit
             fun shown(fahrenheit: Double) =
                 "${probe.unit.fromFahrenheit(fahrenheit).roundToInt()}${probe.unit?.symbol ?: "°"}"
             val range = alert.range
-            Text(
-                if (range != null) {
-                    stringResource(
-                        if (alert.reached) R.string.alert_range_out else R.string.alert_range,
-                        shown(range.low),
-                        shown(range.high),
-                    )
-                } else {
-                    stringResource(
-                        when {
-                            alert.reached -> R.string.alert_reached
-                            alert.rising -> R.string.alert_waiting_rising
-                            else -> R.string.alert_waiting_falling
-                        },
-                        shown(alert.targetFahrenheit),
-                    )
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (alert.reached) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1f),
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    if (range != null) {
+                        stringResource(
+                            if (alert.reached) R.string.alert_range_out else R.string.alert_range,
+                            shown(range.low),
+                            shown(range.high),
+                        )
+                    } else {
+                        stringResource(
+                            when {
+                                alert.reached -> R.string.alert_reached
+                                alert.rising -> R.string.alert_waiting_rising
+                                else -> R.string.alert_waiting_falling
+                            },
+                            shown(alert.targetFahrenheit),
+                        )
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (alert.reached) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                )
+                millisLeft?.let { Text(timeLeft(it), style = MaterialTheme.typography.bodySmall) }
+            }
         }
         TextButton(onClick = onEdit) {
             Text(stringResource(if (alert == null) R.string.alert_set else R.string.alert_change))
@@ -432,6 +440,15 @@ private fun TemperatureField(label: Int, unit: TemperatureUnit, value: String, o
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         singleLine = true,
     )
+}
+
+/** Rounded to 5 minutes past the first hour, since it is only a guess. */
+@Composable
+private fun timeLeft(millis: Long): String {
+    val minutes = ((millis + 30_000) / 60_000).coerceAtLeast(1)
+    if (minutes < 60) return stringResource(R.string.estimate_minutes, minutes)
+    val rounded = (minutes + 2) / 5 * 5
+    return stringResource(R.string.estimate_hours, rounded / 60, rounded % 60)
 }
 
 @Composable
