@@ -38,6 +38,27 @@ class FireboardTemperatureSourceTest {
     }
 
     @Test
+    fun asksForTheBatteryOnlyWhenWhatItKnowsIsOld() = runBlocking {
+        var listings = 0
+        var now = 0L
+        val engine = MockEngine {
+            listings++
+            // The battery reads 90% the first time and 80% after that.
+            val level = if (listings == 1) 0.9 else 0.8
+            respond("""[{"uuid":"abc","last_battery_reading":1,"device_log":{"vBattPer":$level}}]""")
+        }
+        val source = FireboardTemperatureSource(FireboardClient(token = "test", engine = engine)) { now }
+
+        assertEquals(0.9, source.battery()!!, 0.0)
+        now = BATTERY_INTERVAL_MILLIS - 1
+        assertEquals(0.9, source.battery()!!, 0.0)
+        assertEquals(1, listings)
+        now = BATTERY_INTERVAL_MILLIS
+        assertEquals(0.8, source.battery()!!, 0.0)
+        assertEquals(2, listings)
+    }
+
+    @Test
     fun listsThisFireboardsCooksNewestFirst() = runBlocking {
         val engine = MockEngine { request ->
             respond(

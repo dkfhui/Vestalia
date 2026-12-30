@@ -19,6 +19,7 @@ private const val REACHED_CHANNEL = "reached"
 private const val PROBLEM_CHANNEL = "problem"
 
 private const val PROBLEM_ID = 2
+private const val BATTERY_ID = 3
 private const val REACHED_ID = 100
 
 /** The ID of the notification that stays up while alerts are waiting. */
@@ -55,6 +56,18 @@ class AlertNotifications(private val context: Context) {
             NotificationManager.IMPORTANCE_HIGH,
         )
         manager.createNotificationChannels(listOf(watching, reached, problem))
+    }
+
+    fun lowBattery(battery: Double) {
+        manager.notify(
+            BATTERY_ID,
+            builder(PROBLEM_CHANNEL)
+                .setContentTitle(context.getString(R.string.battery_low_title))
+                .setContentText(context.getString(R.string.battery_low, (battery * 100).roundToInt()))
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setAutoCancel(true)
+                .build(),
+        )
     }
 
     /** [lines] has one entry for each alert that is waiting. */

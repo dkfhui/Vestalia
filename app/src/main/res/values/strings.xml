@@ -70,4 +70,7 @@
     <string name="alerts_problem">Alerts aren\'t working</string>
     <string name="alerts_unread">No readings for 5 minutes from %1$s. Check the probe, the Fireboard and your connection.</string>
     <string name="alerts_signed_out">Fireboard signed you out. Open Vestalia and sign in again.</string>
+    <string name="live_battery">Fireboard battery %1$d%%</string>
+    <string name="battery_low_title">Fireboard battery is low</string>
+    <string name="battery_low">Fireboard battery is at %1$d%%. Plug it in.</string>
 </resources>

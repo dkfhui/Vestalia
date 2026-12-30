@@ -44,6 +44,8 @@ class AlertService : Service() {
     private var job: Job? = null
     private val watchdog = ReadingWatchdog()
 
+    private val batteryWarning = BatteryWarning()
+
     /** The latest reading seen of each probe, for its name and unit. */
     private val readings = mutableMapOf<Int, ProbeReading>()
 
@@ -117,6 +119,7 @@ class AlertService : Service() {
         val fresh = (state as? LiveState.Content)
             ?.takeIf { it.refreshError == null && now - it.fetchedAtMillis < STALE_AFTER_MILLIS }
         if (fresh != null) {
+            if (batteryWarning.shouldWarn(fresh.battery)) notifications.lowBattery(fresh.battery!!)
             fresh.probes.forEach { readings[it.channel] = it }
             watchdog.read(fresh.probes.filter { it.temperature != null }.map { it.channel }, fresh.fetchedAtMillis)
             app.alerts.check(fresh.probes).forEach(notifications::reached)

@@ -7,9 +7,13 @@ import java.time.format.DateTimeParseException
 import com.dkfhui.vestalia.fireboard.TemperatureUnit as FireboardUnit
 
 /** Readings from the account's first Fireboard. Create a new one for each sign-in. */
-class FireboardTemperatureSource(private val client: FireboardClient) : TemperatureSource {
+class FireboardTemperatureSource(
+    private val client: FireboardClient,
+    private val now: () -> Long = System::currentTimeMillis,
+) : TemperatureSource {
     // Listed once, so that each refresh costs a single call.
     private var device: Device? = null
+    private var listedMillis = 0L
 
     override suspend fun latestReadings(): List<ProbeReading> {
         val device = device()
@@ -26,6 +30,17 @@ class FireboardTemperatureSource(private val client: FireboardClient) : Temperat
                 readAtMillis = temperature?.created?.let(::parseMillis),
             )
         }
+    }
+
+    /** Comes with the device list, so it costs one call when that is old, and none otherwise. */
+    override suspend fun battery(): Double? {
+        val known = device()
+        if (now() - listedMillis < BATTERY_INTERVAL_MILLIS) return known.battery
+        // Set before asking, so that a failure isn't retried at every refresh.
+        listedMillis = now()
+        val listed = client.devices().find { it.uuid == known.uuid } ?: return known.battery
+        device = listed
+        return listed.battery
     }
 
     /** Costs two calls: the session list, then the latest session's temperatures. */
@@ -73,8 +88,10 @@ class FireboardTemperatureSource(private val client: FireboardClient) : Temperat
         }.filter { it.points.isNotEmpty() }
     }
 
-    private suspend fun device(): Device = device ?: client.devices().firstOrNull()?.also { device = it }
-        ?: error("No Fireboard on this account.")
+    private suspend fun device(): Device = device ?: client.devices().firstOrNull()?.also {
+        device = it
+        listedMillis = now()
+    } ?: error("No Fireboard on this account.")
 
     private fun Device.labelOf(channel: Int): String =
         channels.find { it.number == channel }?.label?.takeIf { it.isNotBlank() } ?: "Channel $channel"

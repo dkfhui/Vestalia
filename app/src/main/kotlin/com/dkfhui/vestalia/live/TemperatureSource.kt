@@ -28,6 +28,9 @@ fun interface TemperatureSource {
     /** Returns the latest reading for each probe, or throws if they can't be fetched. */
     suspend fun latestReadings(): List<ProbeReading>
 
+    /** Returns how full the Fireboard's battery is, from 0 to 1, or null if it isn't known. */
+    suspend fun battery(): Double? = null
+
     /** Returns what each probe has read during the latest cook, or throws if it can't be fetched. */
     suspend fun history(): List<ProbeHistory> = emptyList()
 
