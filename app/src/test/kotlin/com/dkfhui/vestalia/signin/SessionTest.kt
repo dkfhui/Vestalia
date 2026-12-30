@@ -3,11 +3,13 @@ package com.dkfhui.vestalia.signin
 import com.dkfhui.vestalia.fireboard.FireboardClient
 import com.dkfhui.vestalia.fireboard.RateLimiter
 import com.dkfhui.vestalia.live.LiveState
+import com.dkfhui.vestalia.live.REFRESH_INTERVAL_MILLIS
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -36,6 +38,7 @@ class SessionTest {
     private var loginStatus = HttpStatusCode.OK
     private var isOffline = false
     private val acceptedTokens = mutableSetOf("new-token", "saved-token")
+    private val paths = mutableListOf<String>()
 
     private fun TestScope.session(): Session {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -44,12 +47,14 @@ class SessionTest {
             addHandler { request ->
                 if (isOffline) throw IOException("offline")
                 val path = request.url.encodedPath
+                paths += path
                 val token = request.headers[HttpHeaders.Authorization]?.removePrefix("Token ")
                 when {
                     path.endsWith("login/") -> respond("""{"key":"new-token"}""", loginStatus)
                     token !in acceptedTokens -> respond("", HttpStatusCode.Unauthorized)
                     path.endsWith("devices.json") ->
                         respond("""[{"uuid":"abc","channels":[{"channel":1,"channel_label":"Pit"}]}]""")
+                    path.endsWith("sessions.json") -> respond("[]")
                     else -> respond("""[{"channel":1,"temp":225.5,"degreetype":2}]""")
                 }
             }
@@ -149,6 +154,28 @@ class SessionTest {
         session.signIn("cook", "password")
         val monitor = assertIs<SessionState.SignedIn>(session.state.value).monitor
         assertIs<LiveState.Content>(monitor.state.first { it != LiveState.Loading })
+        job.cancel()
+    }
+
+    @Test
+    fun `live updates pause while past cooks are open`() = runTest {
+        store.token = "saved-token"
+        val session = session()
+        session.restore()
+        val cooks = assertIs<SessionState.SignedIn>(session.state.value).cooks
+        val job = launch { session.run() }
+        delay(1_000)
+
+        cooks.open()
+        delay(1_000)
+        paths.clear()
+        delay(120_000)
+        assertEquals(emptyList<String>(), paths)
+
+        cooks.back()
+        // The monitor goes by the real clock, so it can wait out a whole interval here.
+        delay(REFRESH_INTERVAL_MILLIS + 1_000)
+        assertEquals("/api/v1/devices/abc/temps.json", paths.first())
         job.cancel()
     }
 

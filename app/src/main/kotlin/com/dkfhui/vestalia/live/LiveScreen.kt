@@ -35,7 +35,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
-fun LiveScreen(state: LiveState, onSignOut: () -> Unit) {
+fun LiveScreen(state: LiveState, onSignOut: () -> Unit, onPastCooks: () -> Unit) {
     // Ticks so that the age of the readings stays current between fetches.
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -43,11 +43,11 @@ fun LiveScreen(state: LiveState, onSignOut: () -> Unit) {
             delay(1_000)
         }
     }
-    LiveScreen(state, onSignOut, now)
+    LiveScreen(state, onSignOut, onPastCooks, now)
 }
 
 @Composable
-fun LiveScreen(state: LiveState, onSignOut: () -> Unit, nowMillis: Long) {
+fun LiveScreen(state: LiveState, onSignOut: () -> Unit, onPastCooks: () -> Unit, nowMillis: Long) {
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.safeDrawingPadding()) {
             Row(
@@ -59,6 +59,7 @@ fun LiveScreen(state: LiveState, onSignOut: () -> Unit, nowMillis: Long) {
                     style = MaterialTheme.typography.headlineMedium,
                     modifier = Modifier.weight(1f),
                 )
+                TextButton(onClick = onPastCooks) { Text(stringResource(R.string.live_past_cooks)) }
                 TextButton(onClick = onSignOut) { Text(stringResource(R.string.live_sign_out)) }
             }
             when (state) {
@@ -185,6 +186,7 @@ private fun LiveScreenPreview() {
                 fetchedAtMillis = 0L,
             ),
             onSignOut = {},
+            onPastCooks = {},
             nowMillis = 5_000L,
         )
     }

@@ -30,13 +30,31 @@ class FireboardTemperatureSource(private val client: FireboardClient) : Temperat
 
     /** Costs two calls: the session list, then the latest session's temperatures. */
     override suspend fun history(): List<ProbeHistory> {
+        val latest = cooks().firstOrNull() ?: return emptyList()
+        return cookHistory(latest.id)
+    }
+
+    /** Costs one call. */
+    override suspend fun cooks(): List<Cook> {
         val device = device()
-        val session = client.sessions()
+        return client.sessions()
             .filter { it.mayInclude(device.uuid) }
-            .maxByOrNull { it.startTime?.let(::parseMillis) ?: Long.MIN_VALUE }
-            ?: return emptyList()
+            .map { session ->
+                Cook(
+                    id = session.id,
+                    title = session.title.trim(),
+                    startMillis = session.startTime?.let(::parseMillis),
+                    endMillis = session.endTime?.let(::parseMillis),
+                )
+            }
+            .sortedByDescending { it.startMillis ?: Long.MIN_VALUE }
+    }
+
+    /** Costs one call. */
+    override suspend fun cookHistory(id: Long): List<ProbeHistory> {
+        val device = device()
         val unmatched = device.channels.map { it.number }.toMutableList()
-        return client.chart(session.id).filter { it.deviceUuid == device.uuid }.map { series ->
+        return client.chart(id).filter { it.deviceUuid == device.uuid }.map { series ->
             // Sessions keep the label a channel had at the time, so prefer the channel number.
             val channel = series.channel?.takeIf { it in unmatched }
                 ?: unmatched.find { device.labelOf(it) == series.label }

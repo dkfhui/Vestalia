@@ -46,6 +46,7 @@ data class CookSession(
     val title: String = "",
     /** ISO 8601 timestamp, as sent by FireBoard. */
     @SerialName("start_time") val startTime: String? = null,
+    @SerialName("end_time") val endTime: String? = null,
     // Not in the API docs, but the session list has it in practice.
     @SerialName("device_ids") val deviceIds: List<String> = emptyList(),
     val devices: List<SessionDevice> = emptyList(),

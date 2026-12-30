@@ -1,5 +1,6 @@
 package com.dkfhui.vestalia.signin
 
+import com.dkfhui.vestalia.cooks.CookBrowser
 import com.dkfhui.vestalia.fireboard.FireboardClient
 import com.dkfhui.vestalia.fireboard.FireboardException
 import com.dkfhui.vestalia.live.FireboardTemperatureSource
@@ -23,7 +24,7 @@ sealed interface SessionState {
         val problem: SignInProblem? = null,
     ) : SessionState
 
-    class SignedIn(val monitor: LiveMonitor) : SessionState
+    class SignedIn(val monitor: LiveMonitor, val cooks: CookBrowser) : SessionState
 }
 
 enum class SignInProblem { WRONG_PASSWORD, SIGNED_OUT_BY_FIREBOARD, TOO_MANY_REQUESTS, OFFLINE, OTHER }
@@ -87,16 +88,25 @@ class Session(
         mutableState.value = SessionState.SignedOut(problem = problem)
     }
 
-    /** Refreshes the temperatures while signed in, until cancelled. */
+    /**
+     * Fetches for whichever screen is showing while signed in, until cancelled. Live
+     * updates pause while past cooks are open, to leave calls for them.
+     */
     suspend fun run(): Nothing = mutableState.collectLatest { state ->
         if (state is SessionState.SignedIn) {
             try {
-                state.monitor.run()
+                state.cooks.isOpen.collectLatest { browsing ->
+                    if (browsing) state.cooks.run() else state.monitor.run()
+                }
             } catch (_: FireboardException.Unauthorized) {
                 signOut(SignInProblem.SIGNED_OUT_BY_FIREBOARD)
             }
         }
     }
 
-    private fun signedIn() = SessionState.SignedIn(LiveMonitor(FireboardTemperatureSource(client)))
+    private fun signedIn(): SessionState.SignedIn {
+        // Shared, so that the Fireboard is only looked up once.
+        val source = FireboardTemperatureSource(client)
+        return SessionState.SignedIn(LiveMonitor(source), CookBrowser(source))
+    }
 }
