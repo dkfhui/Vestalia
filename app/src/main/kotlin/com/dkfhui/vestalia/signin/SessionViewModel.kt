@@ -9,6 +9,7 @@ import kotlinx.coroutines.launch
 /** Lets a sign-in carry on when the phone is rotated. */
 class SessionViewModel(application: Application) : AndroidViewModel(application) {
     val session = (application as VestaliaApplication).session
+    private val alerts = (application as VestaliaApplication).alerts
 
     init {
         viewModelScope.launch { session.restore() }
@@ -19,6 +20,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun signOut() {
+        alerts.clear()
         viewModelScope.launch { session.signOut() }
     }
 }
