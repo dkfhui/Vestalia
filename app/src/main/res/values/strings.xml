@@ -82,6 +82,8 @@
     <string name="alerts_range">%1$s to %2$s</string>
     <string name="alerts_below">%1$s fell below %2$s</string>
     <string name="alerts_above">%1$s rose above %2$s</string>
+    <string name="estimate_minutes">About %1$d min to go</string>
+    <string name="estimate_hours">About %1$d h %2$d min to go</string>
     <string name="share_graph">Share graph</string>
     <string name="share_still_going">This cook is still going. You can share it after 30 minutes without readings.</string>
     <string name="share_failed">Couldn\'t make the graph file.</string>
