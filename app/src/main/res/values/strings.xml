@@ -70,4 +70,6 @@
     <string name="alerts_problem">Alerts aren\'t working</string>
     <string name="alerts_unread">No readings for 5 minutes from %1$s. Check the probe, the Fireboard and your connection.</string>
     <string name="alerts_signed_out">Fireboard signed you out. Open Vestalia and sign in again.</string>
+    <string name="estimate_minutes">About %1$d min to go</string>
+    <string name="estimate_hours">About %1$d h %2$d min to go</string>
 </resources>
