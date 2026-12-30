@@ -123,6 +123,9 @@ class AlertService : Service() {
             fresh.probes.forEach { readings[it.channel] = it }
             watchdog.read(fresh.probes.filter { it.temperature != null }.map { it.channel }, fresh.fetchedAtMillis)
             app.alerts.check(fresh.probes).forEach(notifications::reached)
+            // Stops the ringing once a probe is back in its range.
+            app.alerts.state.value.filter { it.range != null && !it.reached }
+                .forEach { notifications.cancelReached(it.channel) }
         }
         val waiting = app.alerts.state.value.waiting()
         if (waiting.isEmpty()) {
@@ -147,7 +150,14 @@ class AlertService : Service() {
     private fun watching() = notifications.watching(lines(app.alerts.state.value.waiting()))
 
     private fun lines(alerts: List<ProbeAlert>): List<String> = alerts.map {
-        val target = notifications.temperature(it.targetFahrenheit, readings[it.channel])
+        val reading = readings[it.channel]
+        val target = it.range?.let { range ->
+            getString(
+                R.string.alerts_range,
+                notifications.temperature(range.low, reading),
+                notifications.temperature(range.high, reading),
+            )
+        } ?: notifications.temperature(it.targetFahrenheit, reading)
         getString(R.string.alerts_line, nameOf(it.channel), target)
     }
 
