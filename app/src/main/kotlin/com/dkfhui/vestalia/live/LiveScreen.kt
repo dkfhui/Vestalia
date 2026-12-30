@@ -12,30 +12,54 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog as MaterialAlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.dkfhui.vestalia.R
 import com.dkfhui.vestalia.VestaliaTheme
+import com.dkfhui.vestalia.alerts.ProbeAlert
+import com.dkfhui.vestalia.alerts.isRising
+import com.dkfhui.vestalia.alerts.waiting
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
 
+/** The temperature alerts, and what the dashboard can do with them. */
+class AlertControls(
+    val alerts: List<ProbeAlert> = emptyList(),
+    val onSet: (channel: Int, target: Double, unit: TemperatureUnit, current: Double?) -> Unit = { _, _, _, _ -> },
+    val onRemove: (channel: Int) -> Unit = {},
+    val notificationsBlocked: Boolean = false,
+    val onOpenNotificationSettings: () -> Unit = {},
+)
+
 @Composable
-fun LiveScreen(state: LiveState, onSignOut: () -> Unit, onPastCooks: () -> Unit) {
+fun LiveScreen(
+    state: LiveState,
+    onSignOut: () -> Unit,
+    onPastCooks: () -> Unit,
+    alerts: AlertControls = AlertControls(),
+) {
     // Ticks so that the age of the readings stays current between fetches.
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -43,11 +67,17 @@ fun LiveScreen(state: LiveState, onSignOut: () -> Unit, onPastCooks: () -> Unit)
             delay(1_000)
         }
     }
-    LiveScreen(state, onSignOut, onPastCooks, now)
+    LiveScreen(state, onSignOut, onPastCooks, now, alerts)
 }
 
 @Composable
-fun LiveScreen(state: LiveState, onSignOut: () -> Unit, onPastCooks: () -> Unit, nowMillis: Long) {
+fun LiveScreen(
+    state: LiveState,
+    onSignOut: () -> Unit,
+    onPastCooks: () -> Unit,
+    nowMillis: Long,
+    alerts: AlertControls = AlertControls(),
+) {
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.safeDrawingPadding()) {
             Row(
@@ -82,7 +112,7 @@ fun LiveScreen(state: LiveState, onSignOut: () -> Unit, onPastCooks: () -> Unit,
                     )
                 }
 
-                is LiveState.Content -> Readings(state, nowMillis)
+                is LiveState.Content -> Readings(state, nowMillis, alerts)
             }
         }
     }
@@ -98,8 +128,19 @@ private fun Centered(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Readings(state: LiveState.Content, nowMillis: Long) {
+private fun Readings(state: LiveState.Content, nowMillis: Long, controls: AlertControls) {
     val stale = state.isStale(nowMillis)
+    var editing by rememberSaveable { mutableStateOf<Int?>(null) }
+    state.probes.find { it.channel == editing }?.let { probe ->
+        AlertDialog(
+            probe,
+            // With no reading, go by what the other probes read in.
+            unit = probe.unit ?: state.probes.firstNotNullOfOrNull { it.unit } ?: TemperatureUnit.FAHRENHEIT,
+            alert = controls.alerts.find { it.channel == probe.channel },
+            controls = controls,
+            onDismiss = { editing = null },
+        )
+    }
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -118,11 +159,21 @@ private fun Readings(state: LiveState.Content, nowMillis: Long) {
                 }
             }
         }
+        if (controls.notificationsBlocked && controls.alerts.waiting().isNotEmpty()) {
+            item { NotificationsBlocked(controls.onOpenNotificationSettings) }
+        }
         item { HistoryChart(state.history, state.historyStatus) }
         if (state.probes.isEmpty()) {
             item { Text(stringResource(R.string.live_no_probes)) }
         }
-        items(state.probes, key = { it.channel }) { ProbeCard(it, stale) }
+        items(state.probes, key = { it.channel }) { probe ->
+            ProbeCard(
+                probe,
+                stale,
+                alert = controls.alerts.find { it.channel == probe.channel },
+                onEditAlert = { editing = probe.channel },
+            )
+        }
         item {
             val newest = state.probes.mapNotNull { it.readAtMillis }.maxOrNull() ?: state.fetchedAtMillis
             Text(
@@ -134,9 +185,12 @@ private fun Readings(state: LiveState.Content, nowMillis: Long) {
 }
 
 @Composable
-private fun ProbeCard(probe: ProbeReading, stale: Boolean) {
+private fun ProbeCard(probe: ProbeReading, stale: Boolean, alert: ProbeAlert?, onEditAlert: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -164,8 +218,121 @@ private fun ProbeCard(probe: ProbeReading, stale: Boolean) {
                 )
             }
         }
+        AlertRow(probe, alert, onEditAlert)
     }
 }
+
+@Composable
+private fun AlertRow(probe: ProbeReading, alert: ProbeAlert?, onEdit: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (alert == null) {
+            Spacer(Modifier.weight(1f))
+        } else {
+            val target = "${probe.unit.fromFahrenheit(alert.targetFahrenheit).roundToInt()}${probe.unit?.symbol ?: "°"}"
+            Text(
+                stringResource(
+                    when {
+                        alert.reached -> R.string.alert_reached
+                        alert.rising -> R.string.alert_waiting_rising
+                        else -> R.string.alert_waiting_falling
+                    },
+                    target,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (alert.reached) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        TextButton(onClick = onEdit) {
+            Text(stringResource(if (alert == null) R.string.alert_set else R.string.alert_change))
+        }
+    }
+}
+
+@Composable
+private fun AlertDialog(
+    probe: ProbeReading,
+    unit: TemperatureUnit,
+    alert: ProbeAlert?,
+    controls: AlertControls,
+    onDismiss: () -> Unit,
+) {
+    var text by rememberSaveable {
+        mutableStateOf(alert?.let { unit.fromFahrenheit(it.targetFahrenheit).roundToInt().toString() }.orEmpty())
+    }
+    val target = text.replace(',', '.').toDoubleOrNull()?.takeIf { it in TARGET_RANGE }
+    val current = probe.temperature?.let { unit.fromFahrenheit(probe.unit.toFahrenheit(it)) }
+    MaterialAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.alert_dialog_title, probe.label)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text(stringResource(R.string.alert_dialog_field, unit.symbol)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                )
+                // Says which way the probe has to go, before the alert is saved.
+                if (target != null) {
+                    Text(
+                        stringResource(
+                            if (isRising(current, target)) {
+                                R.string.alert_waiting_rising
+                            } else {
+                                R.string.alert_waiting_falling
+                            },
+                            "${target.roundToInt()}${unit.symbol}",
+                        ),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = target != null,
+                onClick = {
+                    target?.let { controls.onSet(probe.channel, it, unit, current) }
+                    onDismiss()
+                },
+            ) { Text(stringResource(R.string.alert_dialog_save)) }
+        },
+        dismissButton = {
+            Row {
+                if (alert != null) {
+                    TextButton(
+                        onClick = {
+                            controls.onRemove(probe.channel)
+                            onDismiss()
+                        },
+                    ) { Text(stringResource(R.string.alert_dialog_remove)) }
+                }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.alert_dialog_cancel)) }
+            }
+        },
+    )
+}
+
+@Composable
+private fun NotificationsBlocked(onOpenSettings: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(stringResource(R.string.alert_blocked), style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.alert_blocked_open)) }
+        }
+    }
+}
+
+/** Anything outside this is a typing mistake, in either unit. */
+private val TARGET_RANGE = -50.0..1000.0
 
 private fun age(millis: Long): String {
     val seconds = (millis / 1_000).coerceAtLeast(0)

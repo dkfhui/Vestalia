@@ -43,6 +43,9 @@ const val REFRESH_INTERVAL_MILLIS = 30_000L
  */
 const val HISTORY_INTERVAL_MILLIS = 5 * 60_000L
 
+/** Slower while past cooks are open with alerts waiting, to leave calls for the cooks. */
+const val BROWSING_REFRESH_INTERVAL_MILLIS = 60_000L
+
 class LiveMonitor(
     private val source: TemperatureSource,
     private val now: () -> Long = System::currentTimeMillis,
@@ -62,9 +65,9 @@ class LiveMonitor(
      * token is no longer accepted. Restarting it (say, after the app returns to the
      * foreground) waits out the rest of the interval, so it can't exceed the call limit.
      */
-    suspend fun run() {
+    suspend fun run(intervalMillis: Long = REFRESH_INTERVAL_MILLIS) {
         while (true) {
-            lastAttemptMillis?.let { delay(it + REFRESH_INTERVAL_MILLIS - now()) }
+            lastAttemptMillis?.let { delay(it + intervalMillis - now()) }
             refresh()
             loadHistoryIfNeeded()
         }

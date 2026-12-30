@@ -2,6 +2,7 @@ package com.dkfhui.vestalia.signin
 
 import com.dkfhui.vestalia.fireboard.FireboardClient
 import com.dkfhui.vestalia.fireboard.RateLimiter
+import com.dkfhui.vestalia.live.BROWSING_REFRESH_INTERVAL_MILLIS
 import com.dkfhui.vestalia.live.LiveState
 import com.dkfhui.vestalia.live.REFRESH_INTERVAL_MILLIS
 import io.ktor.client.engine.mock.MockEngine
@@ -10,6 +11,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -175,6 +177,24 @@ class SessionTest {
         cooks.back()
         // The monitor goes by the real clock, so it can wait out a whole interval here.
         delay(REFRESH_INTERVAL_MILLIS + 1_000)
+        assertEquals("/api/v1/devices/abc/temps.json", paths.first())
+        job.cancel()
+    }
+
+    @Test
+    fun `live updates only slow down when alerts are waiting`() = runTest {
+        store.token = "saved-token"
+        val session = session()
+        session.restore()
+        val cooks = assertIs<SessionState.SignedIn>(session.state.value).cooks
+        val job = launch { session.run(alertsOn = MutableStateFlow(true)) }
+        delay(1_000)
+
+        cooks.open()
+        delay(1_000)
+        paths.clear()
+        // The monitor goes by the real clock, so it can wait out a whole interval here.
+        delay(BROWSING_REFRESH_INTERVAL_MILLIS + 1_000)
         assertEquals("/api/v1/devices/abc/temps.json", paths.first())
         job.cancel()
     }

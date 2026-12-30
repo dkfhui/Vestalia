@@ -3,6 +3,7 @@ package com.dkfhui.vestalia.signin
 import com.dkfhui.vestalia.cooks.CookBrowser
 import com.dkfhui.vestalia.fireboard.FireboardClient
 import com.dkfhui.vestalia.fireboard.FireboardException
+import com.dkfhui.vestalia.live.BROWSING_REFRESH_INTERVAL_MILLIS
 import com.dkfhui.vestalia.live.FireboardTemperatureSource
 import com.dkfhui.vestalia.live.LiveMonitor
 import kotlinx.coroutines.CoroutineDispatcher
@@ -11,6 +12,9 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
@@ -90,13 +94,21 @@ class Session(
 
     /**
      * Fetches for whichever screen is showing while signed in, until cancelled. Live
-     * updates pause while past cooks are open, to leave calls for them.
+     * updates pause while past cooks are open, to leave calls for them, unless
+     * [alertsOn] says that alerts are waiting for readings. Then they only slow down.
      */
-    suspend fun run(): Nothing = mutableState.collectLatest { state ->
+    suspend fun run(alertsOn: StateFlow<Boolean> = MutableStateFlow(false)): Nothing = mutableState.collectLatest { state ->
         if (state is SessionState.SignedIn) {
             try {
-                state.cooks.isOpen.collectLatest { browsing ->
-                    if (browsing) state.cooks.run() else state.monitor.run()
+                combine(state.cooks.isOpen, alertsOn, ::Pair).collectLatest { (browsing, alerts) ->
+                    when {
+                        !browsing -> state.monitor.run()
+                        !alerts -> state.cooks.run()
+                        else -> coroutineScope {
+                            launch { state.cooks.run() }
+                            state.monitor.run(BROWSING_REFRESH_INTERVAL_MILLIS)
+                        }
+                    }
                 }
             } catch (_: FireboardException.Unauthorized) {
                 signOut(SignInProblem.SIGNED_OUT_BY_FIREBOARD)
