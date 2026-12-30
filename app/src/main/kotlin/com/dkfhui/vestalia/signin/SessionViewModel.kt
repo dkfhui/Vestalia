@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 class SessionViewModel(application: Application) : AndroidViewModel(application) {
     val session = (application as VestaliaApplication).session
     private val alerts = (application as VestaliaApplication).alerts
+    private val lockScreen = (application as VestaliaApplication).lockScreen
 
     init {
         viewModelScope.launch { session.restore() }
@@ -21,6 +22,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
 
     fun signOut() {
         alerts.clear()
+        lockScreen.set(false)
         viewModelScope.launch { session.signOut() }
     }
 }

@@ -1,6 +1,7 @@
 package com.dkfhui.vestalia
 
 import android.app.Application
+import com.dkfhui.vestalia.alerts.LockScreenSetting
 import com.dkfhui.vestalia.alerts.PreferencesAlertStore
 import com.dkfhui.vestalia.alerts.ProbeAlerts
 import com.dkfhui.vestalia.alerts.waiting
@@ -22,6 +23,8 @@ class VestaliaApplication : Application() {
     val session by lazy { Session(FireboardClient(), EncryptedTokenStore(this)) }
 
     val alerts by lazy { ProbeAlerts(PreferencesAlertStore(this)) }
+
+    val lockScreen by lazy { LockScreenSetting(this) }
 
     /** Whether the app is on screen. */
     val visible = MutableStateFlow(false)

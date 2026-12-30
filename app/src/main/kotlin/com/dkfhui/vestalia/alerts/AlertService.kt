@@ -28,14 +28,18 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.minutes
 
 private const val CHECK_INTERVAL_MILLIS = 30_000L
 private val WAKE_LOCK_TIMEOUT = 10.minutes
 
+/** With no alerts waiting, this long without a reading means the cook is over. */
+private const val COOK_OVER_MILLIS = 30 * 60_000L
+
 /**
- * Keeps the app reading the Fireboard, with the screen off too, while alerts are waiting.
- * It stops itself once none are.
+ * Keeps the app reading the Fireboard, with the screen off too, while alerts are waiting
+ * or temperatures are wanted on the lock screen. It stops itself once neither is so.
  */
 class AlertService : Service() {
     private val app by lazy { application as VestaliaApplication }
@@ -43,6 +47,12 @@ class AlertService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
     private val watchdog = ReadingWatchdog()
+
+    /** When a probe last reported, or when watching began. */
+    private var lastReadingMillis = System.currentTimeMillis()
+
+    /** What the probes read now. Empty when that isn't known. */
+    private var current = emptyList<ProbeReading>()
 
     private val batteryWarning = BatteryWarning()
 
@@ -60,6 +70,7 @@ class AlertService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             app.alerts.state.value.waiting().forEach { app.alerts.remove(it.channel) }
+            app.lockScreen.set(false)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -102,7 +113,7 @@ class AlertService : Service() {
                 flowOf(session to null)
             }
         }
-        combine(live, app.alerts.state, ticks) { (session, state), _, _ -> session to state }
+        combine(live, app.alerts.state, app.lockScreen.on, ticks) { (session, state), _, _, _ -> session to state }
             .collectLatest { (session, state) -> check(session, state) }
     }
 
@@ -118,6 +129,8 @@ class AlertService : Service() {
         val now = System.currentTimeMillis()
         val fresh = (state as? LiveState.Content)
             ?.takeIf { it.refreshError == null && now - it.fetchedAtMillis < STALE_AFTER_MILLIS }
+        current = fresh?.probes.orEmpty().filter { it.temperature != null }
+        if (current.isNotEmpty()) lastReadingMillis = now
         if (fresh != null) {
             if (batteryWarning.shouldWarn(fresh.battery)) notifications.lowBattery(fresh.battery!!)
             fresh.probes.forEach { readings[it.channel] = it }
@@ -130,7 +143,14 @@ class AlertService : Service() {
         val waiting = app.alerts.state.value.waiting()
         if (waiting.isEmpty()) {
             notifications.cancelProblem()
-            stopSelf()
+            problemShownFor = emptyList()
+            // Turned off rather than left to run down the phone's battery after the cook.
+            if (now - lastReadingMillis >= COOK_OVER_MILLIS) app.lockScreen.set(false)
+            if (app.lockScreen.on.value) {
+                notifications.updateWatching(lines(waiting))
+            } else {
+                stopSelf()
+            }
             return
         }
         val unread = watchdog.unread(waiting.map { it.channel }, now)
@@ -149,16 +169,25 @@ class AlertService : Service() {
 
     private fun watching() = notifications.watching(lines(app.alerts.state.value.waiting()))
 
-    private fun lines(alerts: List<ProbeAlert>): List<String> = alerts.map {
-        val reading = readings[it.channel]
-        val target = it.range?.let { range ->
-            getString(
-                R.string.alerts_range,
-                notifications.temperature(range.low, reading),
-                notifications.temperature(range.high, reading),
-            )
-        } ?: notifications.temperature(it.targetFahrenheit, reading)
-        getString(R.string.alerts_line, nameOf(it.channel), target)
+    /** One line for each probe that is reporting or has an alert waiting. */
+    private fun lines(alerts: List<ProbeAlert>): List<String> {
+        val byChannel = alerts.associateBy { it.channel }
+        val now = current.associateBy { it.channel }
+        return (now.keys + byChannel.keys).sorted().map { channel ->
+            val reading = now[channel]
+            val temperature = reading?.temperature?.let { "${it.roundToInt()}${reading.unit?.symbol ?: "°"}" }
+                ?: getString(R.string.alerts_no_reading)
+            val alert = byChannel[channel]
+                ?: return@map getString(R.string.alerts_line, nameOf(channel), temperature)
+            val target = alert.range?.let { range ->
+                getString(
+                    R.string.alerts_range,
+                    notifications.temperature(range.low, readings[channel]),
+                    notifications.temperature(range.high, readings[channel]),
+                )
+            } ?: notifications.temperature(alert.targetFahrenheit, readings[channel])
+            getString(R.string.alerts_line_target, nameOf(channel), temperature, target)
+        }
     }
 
     private fun nameOf(channel: Int): String =
