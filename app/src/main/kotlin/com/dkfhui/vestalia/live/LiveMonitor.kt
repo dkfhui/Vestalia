@@ -19,6 +19,8 @@ sealed interface LiveState {
         val refreshError: String? = null,
         val history: List<ProbeHistory> = emptyList(),
         val historyStatus: HistoryStatus = HistoryStatus.LOADING,
+        /** How full the Fireboard's battery is, from 0 to 1. Null if it isn't known. */
+        val battery: Double? = null,
     ) : LiveState {
         /** True when the numbers on screen may no longer be what the probes read. */
         fun isStale(nowMillis: Long): Boolean {
@@ -33,6 +35,9 @@ sealed interface LiveState {
 enum class HistoryStatus { LOADING, LOADED, FAILED }
 
 const val STALE_AFTER_MILLIS = 90_000L
+
+/** How often the battery level is asked for. It costs one call. */
+const val BATTERY_INTERVAL_MILLIS = 10 * 60_000L
 
 /** Fireboard allows 17 calls per 5 minutes; one every 30 seconds leaves room for retries. */
 const val REFRESH_INTERVAL_MILLIS = 30_000L
@@ -54,6 +59,7 @@ class LiveMonitor(
     val state: StateFlow<LiveState> = mutableState
 
     private var lastAttemptMillis: Long? = null
+    private var battery: Double? = null
 
     private var history = emptyList<ProbeHistory>()
     private var historyStatus = HistoryStatus.LOADING
@@ -70,6 +76,7 @@ class LiveMonitor(
             lastAttemptMillis?.let { delay(it + intervalMillis - now()) }
             refresh()
             loadHistoryIfNeeded()
+            checkBattery()
         }
     }
 
@@ -85,7 +92,7 @@ class LiveMonitor(
             }
             lastSuccessMillis = fetchedAt
             history = history.plusReadings(probes, fetchedAt)
-            LiveState.Content(probes, fetchedAt, history = history, historyStatus = historyStatus)
+            LiveState.Content(probes, fetchedAt, history = history, historyStatus = historyStatus, battery = battery)
         } catch (e: CancellationException) {
             // With nothing on screen yet (say, the phone was rotated), try again right away.
             if (mutableState.value == LiveState.Loading) lastAttemptMillis = previousAttempt
@@ -99,6 +106,21 @@ class LiveMonitor(
                 else -> LiveState.Error(message)
             }
         }
+    }
+
+    private suspend fun checkBattery() {
+        val content = mutableState.value as? LiveState.Content ?: return
+        if (content.refreshError != null) return
+        battery = try {
+            source.battery()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FireboardException.Unauthorized) {
+            throw e
+        } catch (_: Exception) {
+            battery
+        }
+        mutableState.value = content.copy(history = history, historyStatus = historyStatus, battery = battery)
     }
 
     /** Fetches the latest cook when it isn't loaded or has a hole in it. */
